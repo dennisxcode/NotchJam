@@ -11,6 +11,6 @@
 	<key>LSMinimumSystemVersion</key><string>15.0</string>
 	<key>LSUIElement</key><true/>
 	<key>NSAudioCaptureUsageDescription</key><string>NotchJam listens to your music so the cat can nod to the beat. Nothing is recorded or sent anywhere.</string>
-	<key>NSAppleEventsUsageDescription</key><string>NotchJam asks Spotify which song is playing, to show its title and cover.</string>
+	<key>NSAppleEventsUsageDescription</key><string>NotchJam asks Spotify for the song and its cover, and browsers which tab is playing, so the cat only dances to music.</string>
 </dict>
 </plist>

@@ -1,4 +1,5 @@
-// Reports what macOS says is playing, as one line of JSON per change.
+// Reports what macOS says is playing, as one line of JSON per change, and
+// passes on play, pause and skip.
 //
 // Since macOS 15.4 only Apple's own programs may read this, so NotchJam has
 // /usr/bin/perl load this library (see now-playing.pl). It relies on a private
@@ -12,6 +13,7 @@ static void (*registerForNotifications)(dispatch_queue_t);
 static void (*getInfo)(dispatch_queue_t, void (^)(CFDictionaryRef));
 static void (*getIsPlaying)(dispatch_queue_t, void (^)(Boolean));
 static void (*getClient)(dispatch_queue_t, void (^)(id));
+static Boolean (*sendCommand)(int, id);
 
 static NSString *lastLine, *lastArtwork;
 static BOOL reportPending;
@@ -86,6 +88,7 @@ __attribute__((visibility("default"))) void notchjam_watch(void) {
         getInfo = dlsym(framework, "MRMediaRemoteGetNowPlayingInfo");
         getIsPlaying = dlsym(framework, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
         getClient = dlsym(framework, "MRMediaRemoteGetNowPlayingClient");
+        sendCommand = dlsym(framework, "MRMediaRemoteSendCommand");
         if (!registerForNotifications || !getInfo || !getIsPlaying || !getClient) exit(2);
 
         registerForNotifications(dispatch_get_main_queue());
@@ -101,6 +104,9 @@ __attribute__((visibility("default"))) void notchjam_watch(void) {
         dispatch_source_set_event_handler(input, ^{
             char byte;
             if (read(STDIN_FILENO, &byte, 1) <= 0) exit(0);
+            // One letter per button: toggle, next, previous.
+            int command = byte == 't' ? 2 : byte == 'n' ? 4 : byte == 'p' ? 5 : -1;
+            if (command >= 0 && sendCommand) sendCommand(command, nil);
         });
         dispatch_resume(input);
         report();

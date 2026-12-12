@@ -18,6 +18,9 @@ final class BrowserPlayer {
     var onChange: ((Browser, Track, _ isPlaying: Bool) -> Void)?
     var onArtwork: ((NSImage, _ trackID: String) -> Void)?
 
+    /// Called on the main queue when `canControl` may have changed.
+    var onControlChange: (() -> Void)?
+
     private struct Report: Decodable {
         var bundle: String
         var title: String
@@ -31,6 +34,8 @@ final class BrowserPlayer {
     private var input: Pipe?
     private var buffer = Data()
     private var restarts = 0
+    /// Another app is what macOS considers playing.
+    private var isOvershadowed = false
     private var current: (browser: Browser, track: Track, isPlaying: Bool)?
     private var pending: DispatchWorkItem?
     private var fallback: Timer?
@@ -63,6 +68,16 @@ final class BrowserPlayer {
         fallback?.invalidate()
     }
 
+    /// macOS sends commands to whichever player it considers current, so this
+    /// only works while that is the browser.
+    var canControl: Bool { process != nil && current != nil && !isOvershadowed }
+
+    func send(_ command: PlayerCommand) {
+        guard canControl else { return }
+        let letter = command == .toggle ? "t" : (command == .next ? "n" : "p")
+        try? input?.fileHandleForWriting.write(contentsOf: Data(letter.utf8))
+    }
+
     /// Tries again a few times, then goes without browser support.
     private func helperEnded() {
         process = nil
@@ -89,9 +104,12 @@ final class BrowserPlayer {
         guard let browser = Browser(bundleID: report.bundle), !report.title.isEmpty else {
             // macOS only tells about one player at a time, so while another
             // has its attention, go by whether the browser still makes sound.
+            isOvershadowed = true
             if current?.isPlaying == true { watchSound() }
+            if current != nil { onControlChange?() }
             return
         }
+        isOvershadowed = false
         fallback?.invalidate()
         fallback = nil
         let track = Track(id: "\(browser.rawValue)|\(report.title)|\(report.artist)", title: report.title, artist: report.artist)

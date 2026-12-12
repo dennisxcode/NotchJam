@@ -38,19 +38,21 @@ struct NotchView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var preferences: Preferences
     let audio: AudioTap
+    let send: (PlayerCommand) -> Void
     let openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var stage: NotchStage { model.stage }
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
     private var catSize: CGSize {
-        let height = stage == .open ? preferences.catSize : model.notch.height
+        let height = stage == .open ? model.catHeight(preferences) : model.notch.height
         return CGSize(width: height * CatClip.aspectRatio, height: height)
     }
     /// Until the beat is found the soundwave stands in, so that the cat is
     /// never seen frozen while music plays.
-    private var catIsOut: Bool { (stage == .open && (model.showsCat || !model.isPlaying)) || (stage == .slim && model.showsCat) }
+    private var catIsOut: Bool { (stage == .open && (model.showsCat || (!model.isPlaying && (model.isMusic || model.track == nil)))) || (stage == .slim && model.showsCat) }
     private var waveIsOut: Bool { stage != .hidden && !catIsOut }
+    private var isCatOnly: Bool { stage == .open && preferences.contents == .cat }
     private var isSideways: Bool { stage == .announcing && preferences.announcement == .sideways }
     private var isDetailed: Bool { stage == .open || (stage == .announcing && !isSideways) }
 
@@ -68,7 +70,7 @@ struct NotchView: View {
             ZStack(alignment: .topLeading) {
                 shape.fill(.black)
                 artwork.position(artworkCenter(middle))
-                titles.position(x: middle - size.width / 2 + 18 + artworkSide + 12 + titleWidth / 2, y: bodyCenter)
+                titles.position(x: middle - size.width / 2 + titleInset + titleWidth / 2, y: bodyCenter)
                 sidewaysTitles(middle)
                 Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: waveIsOut)
                     .frame(width: isDetailed ? 30 : 22, height: isDetailed ? 24 : 16)
@@ -81,6 +83,7 @@ struct NotchView: View {
         }
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
+        .animation(motion, value: preferences.contents)
         .animation(reduceMotion ? .smooth(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15), value: model.showsCat)
         .animation(.smooth(duration: 0.3), value: model.artwork)
         .ignoresSafeArea()
@@ -125,8 +128,10 @@ struct NotchView: View {
         }
     }
 
+    /// Next to the cover, or at the edge when there is none.
+    private var titleInset: CGFloat { model.track == nil ? 22 : 18 + artworkSide + 12 }
     private var titleWidth: CGFloat {
-        let taken = 18 + artworkSide + 12 + (stage == .open ? preferences.catSize * 0.98 : 62)
+        let taken = titleInset + (stage == .open ? preferences.catSize * 0.98 : 62)
         return max(60, size.width - taken)
     }
 
@@ -145,7 +150,7 @@ struct NotchView: View {
         }
         .frame(width: artworkSide, height: artworkSide)
         .clipShape(RoundedRectangle(cornerRadius: artworkSide * 0.22, style: .continuous))
-        .opacity(stage == .hidden || (stage == .open && model.track == nil) ? 0 : 1)
+        .opacity(stage == .hidden || isCatOnly || (stage == .open && model.track == nil) ? 0 : 1)
         .accessibilityHidden(true)
     }
 
@@ -159,15 +164,40 @@ struct NotchView: View {
             }
             if stage == .open, model.cannotHear {
                 Text("Can't hear the music. See settings.").font(.system(size: 11)).foregroundStyle(.orange)
+            } else if stage == .open, model.track != nil, preferences.contents == .controls {
+                controls
             }
         }
         .lineLimit(1)
         .truncationMode(.tail)
         .frame(width: titleWidth, alignment: .leading)
         .contentTransition(.identity)
-        .opacity(isDetailed ? 1 : 0)
+        .opacity(isDetailed && !isCatOnly ? 1 : 0)
+        .allowsHitTesting(stage == .open && !isCatOnly)
         // Gone before the notch closes over it, back once there is room.
         .animation(isDetailed ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: isDetailed)
+    }
+
+    private var controls: some View {
+        HStack(spacing: 6) {
+            control("backward.fill", "Previous", .previous, size: 13)
+            control(model.isPlaying ? "pause.fill" : "play.fill", model.isPlaying ? "Pause" : "Play", .toggle, size: 18)
+            control("forward.fill", "Next", .next, size: 13)
+        }
+        .padding(.leading, -8)
+        .padding(.top, 2)
+        .disabled(!model.canControl)
+        .opacity(model.canControl ? 1 : 0.35)
+    }
+
+    private func control(_ symbol: String, _ label: String, _ command: PlayerCommand, size: CGFloat) -> some View {
+        Button { send(command) } label: {
+            Image(systemName: symbol).font(.system(size: size)).foregroundStyle(.white)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 32, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(ControlStyle())
+        .accessibilityLabel(label)
     }
 
     /// Title left of the camera, artist right of it.
@@ -207,5 +237,15 @@ struct NotchView: View {
         .accessibilityLabel("Settings")
         .opacity(stage == .open ? 1 : 0)
         .allowsHitTesting(stage == .open)
+    }
+}
+
+/// Shrinks a little while pressed.
+private struct ControlStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed ? 0.88 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }

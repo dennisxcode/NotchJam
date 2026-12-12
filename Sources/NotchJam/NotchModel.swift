@@ -33,6 +33,9 @@ final class NotchModel: ObservableObject {
     @Published var isPlaying = false
     /// The cat has taken over from the soundwave, because its beat is known.
     @Published var showsCat = false
+    /// Known to be music. The cat stays away from everything else.
+    @Published var isMusic = false
+    @Published var canControl = false
     @Published var artwork: NSImage?
     @Published var colors: [NSColor] = [.white]
     /// Music is playing but nothing is heard, most likely for lack of permission.
@@ -57,6 +60,11 @@ final class NotchModel: ObservableObject {
         return min(max(Self.wing, (widths.max() ?? 0) + Self.sidewaysInset + 12), 190)
     }
 
+    /// Height of the cat in the open notch. Alone, it gets more room.
+    func catHeight(_ preferences: Preferences) -> CGFloat {
+        preferences.contents == .cat ? min(preferences.catSize * 1.5, 160) : preferences.catSize
+    }
+
     /// Size of the black shape.
     func size(for stage: NotchStage, preferences: Preferences) -> CGSize {
         switch stage {
@@ -65,6 +73,9 @@ final class NotchModel: ObservableObject {
         case .announcing where preferences.announcement == .sideways:
             CGSize(width: notch.width + sidewaysWing * 2, height: notch.height)
         case .announcing: CGSize(width: max(Self.announcedWidth, notch.width + Self.wing * 2), height: notch.height + Self.announcedBody)
+        // Wide enough to keep the gear clear of the camera.
+        case .open where preferences.contents == .cat:
+            CGSize(width: notch.width + Self.wing * 2, height: notch.height + catHeight(preferences) + 4)
         case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4))
         }
     }

@@ -1,0 +1,71 @@
+import Foundation
+import NotchJamCore
+import os
+
+/// Finds out whether a browser is playing music, so that the cat stays away
+/// from films, talks and tutorials. Unsure counts as no.
+final class MusicCheck {
+    private let queue = DispatchQueue(label: "NotchJam.MusicCheck", qos: .userInitiated)
+    private let log = Logger(subsystem: "NotchJam", category: "music")
+    private let session = URLSession(configuration: .ephemeral)
+    private var videos: [String: Bool] = [:]
+    private var wanted: String?
+
+    /// Tab titles lag behind the video, so keep trying for a little while.
+    private static let delays = [0.0, 1.5, 4, 10]
+
+    /// Calls back on the main queue, and only if the answer is yes.
+    func check(_ track: Track, in browser: BrowserPlayer.Browser, isMusic: @escaping (_ trackID: String) -> Void) {
+        wanted = track.id
+        attempt(0, track, browser, isMusic)
+    }
+
+    private func attempt(_ number: Int, _ track: Track, _ browser: BrowserPlayer.Browser, _ isMusic: @escaping (String) -> Void) {
+        guard number < Self.delays.count else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.delays[number]) { [weak self] in
+            guard let self, self.wanted == track.id else { return }
+            self.queue.async {
+                let site = MediaSite.find(title: track.title, in: Self.tabs(of: browser))
+                DispatchQueue.main.async {
+                    guard self.wanted == track.id else { return }
+                    switch site {
+                    case .music:
+                        self.log.info("A music site is playing")
+                        isMusic(track.id)
+                    case .other: self.log.info("Not a music site")
+                    case .youTube(let id): self.lookUp(id) { if $0 { isMusic(track.id) } }
+                    case nil:
+                        self.log.info("No matching tab yet, attempt \(number + 1)")
+                        self.attempt(number + 1, track, browser, isMusic)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Asks YouTube for the video's category, without any cookies.
+    private func lookUp(_ id: String, then: @escaping (Bool) -> Void) {
+        if let known = videos[id] { then(known); return }
+        guard let url = URL(string: "https://www.youtube.com/watch?v=\(id)&hl=en") else { return }
+        session.dataTask(with: url) { [weak self] data, _, _ in
+            let answer = data.flatMap { MediaSite.isMusic(page: String(decoding: $0, as: UTF8.self)) }
+            DispatchQueue.main.async {
+                self?.log.info("YouTube video is music: \(answer.map(String.init) ?? "unknown", privacy: .public)")
+                guard let answer else { return }
+                self?.videos[id] = answer
+                then(answer)
+            }
+        }.resume()
+    }
+
+    private static func tabs(of browser: BrowserPlayer.Browser) -> [MediaSite.Tab] {
+        let app = ScriptableApp(bundleID: browser.rawValue)
+        guard app.isAllowed() else { return [] }
+        let (tab, address) = browser == .safari ? ("bTab", "pURL") : ("CrTb", "URL ")
+        let tabs = ScriptableApp.every(tab, of: ScriptableApp.every("cwin"))
+        guard let titles = app.get(ScriptableApp.property("pnam", of: tabs))?.flatTexts,
+              let addresses = app.get(ScriptableApp.property(address, of: tabs))?.flatTexts,
+              titles.count == addresses.count else { return [] }
+        return zip(titles, addresses).map { MediaSite.Tab(title: $0, address: $1) }
+    }
+}

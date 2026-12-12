@@ -6,6 +6,8 @@ struct Track: Equatable {
     var artist: String
 }
 
+enum PlayerCommand { case previous, toggle, next }
+
 /// Follows the Spotify app: what is playing, and its cover.
 final class SpotifyPlayer {
     static let bundleID = "com.spotify.client"
@@ -41,6 +43,13 @@ final class SpotifyPlayer {
         observers.removeAll()
     }
 
+    func send(_ command: PlayerCommand) {
+        queue.async {
+            guard SpotifyScripting.isAllowed() else { return }
+            SpotifyScripting.app.send("spfy", command == .toggle ? "PlPs" : (command == .next ? "Next" : "Prev"))
+        }
+    }
+
     private func received(_ info: [AnyHashable: Any]) {
         guard let id = info["Track ID"] as? String, let title = info["Name"] as? String else {
             onChange?(nil, false)
@@ -58,7 +67,7 @@ final class SpotifyPlayer {
                   let id = SpotifyScripting.track("ID  ")?.stringValue,
                   let title = SpotifyScripting.track("pnam")?.stringValue else { return }
             let track = Track(id: id, title: title, artist: SpotifyScripting.track("pArt")?.stringValue ?? "")
-            let playing = SpotifyScripting.application("pPlS")?.enumCodeValue == fourCharacterCode("kPSP")
+            let playing = SpotifyScripting.application("pPlS")?.enumCodeValue == ScriptableApp.code("kPSP")
             DispatchQueue.main.async {
                 self.onChange?(track, playing)
                 self.loadArtwork(for: id)
@@ -90,42 +99,13 @@ final class SpotifyPlayer {
     }
 }
 
-private func fourCharacterCode(_ text: String) -> FourCharCode {
-    text.utf8.reduce(0) { $0 << 8 | FourCharCode($1) }
-}
-
-/// Reads properties from Spotify's AppleScript dictionary with plain Apple
-/// events, which unlike NSAppleScript can be sent off the main thread.
+/// The parts of Spotify's AppleScript dictionary that are used here.
 private enum SpotifyScripting {
-    private static var target: NSAppleEventDescriptor { NSAppleEventDescriptor(bundleIdentifier: SpotifyPlayer.bundleID) }
+    static let app = ScriptableApp(bundleID: SpotifyPlayer.bundleID)
 
-    /// Asks for permission the first time. Never launches Spotify.
-    static func isAllowed() -> Bool {
-        guard !NSRunningApplication.runningApplications(withBundleIdentifier: SpotifyPlayer.bundleID).isEmpty,
-              let address = target.aeDesc else { return false }
-        return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, true) == noErr
-    }
-
-    static func application(_ property: String) -> NSAppleEventDescriptor? { get(specifier(property, of: .null())) }
+    static func isAllowed() -> Bool { app.isAllowed() }
+    static func application(_ property: String) -> NSAppleEventDescriptor? { app.get(ScriptableApp.property(property)) }
     static func track(_ property: String) -> NSAppleEventDescriptor? {
-        get(specifier(property, of: specifier("pTrk", of: .null())))
-    }
-
-    private static func specifier(_ property: String, of container: NSAppleEventDescriptor) -> NSAppleEventDescriptor {
-        let record = NSAppleEventDescriptor.record()
-        record.setDescriptor(.init(typeCode: typeProperty), forKeyword: AEKeyword(keyAEDesiredClass))
-        record.setDescriptor(container, forKeyword: AEKeyword(keyAEContainer))
-        record.setDescriptor(.init(enumCode: OSType(formPropertyID)), forKeyword: AEKeyword(keyAEKeyForm))
-        record.setDescriptor(.init(typeCode: fourCharacterCode(property)), forKeyword: AEKeyword(keyAEKeyData))
-        return record.coerce(toDescriptorType: typeObjectSpecifier) ?? record
-    }
-
-    private static func get(_ object: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
-        let event = NSAppleEventDescriptor(eventClass: AEEventClass(kAECoreSuite), eventID: AEEventID(kAEGetData),
-                                           targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID),
-                                           transactionID: AETransactionID(kAnyTransactionID))
-        event.setParam(object, forKeyword: keyDirectObject)
-        return try? event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 2)
-            .paramDescriptor(forKeyword: keyDirectObject)
+        app.get(ScriptableApp.property(property, of: ScriptableApp.property("pTrk")))
     }
 }

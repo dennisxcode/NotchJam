@@ -19,6 +19,18 @@ enum AnnouncementStyle: String, CaseIterable, Identifiable {
     var label: String { self == .sideways ? "Sideways" : "Downwards" }
 }
 
+enum OpenContents: String, CaseIterable, Identifiable {
+    case cat, song, controls
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .cat: "Cat"
+        case .song: "Cat and song"
+        case .controls: "Cat, song and controls"
+        }
+    }
+}
+
 final class Preferences: ObservableObject {
     private let store = UserDefaults.standard
 
@@ -29,6 +41,8 @@ final class Preferences: ObservableObject {
     /// Seconds the still cat stays after the music stops.
     @Published var hideDelay: Double { didSet { store.set(hideDelay, forKey: "hideDelay") } }
     @Published var announcement: AnnouncementStyle { didSet { store.set(announcement.rawValue, forKey: "announcement") } }
+    @Published var contents: OpenContents { didSet { store.set(contents.rawValue, forKey: "contents") } }
+    @Published var staysOpen: Bool { didSet { store.set(staysOpen, forKey: "staysOpen") } }
     /// Corrections for the current song. They start over with the next one.
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
@@ -47,5 +61,7 @@ final class Preferences: ObservableObject {
         timingOffset = value("timingOffset", Self.offsets)
         hideDelay = value("hideDelay", Self.hideDelays)
         announcement = store.string(forKey: "announcement").flatMap(AnnouncementStyle.init) ?? .sideways
+        contents = store.string(forKey: "contents").flatMap(OpenContents.init) ?? .controls
+        staysOpen = store.bool(forKey: "staysOpen")
     }
 }

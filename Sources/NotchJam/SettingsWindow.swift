@@ -30,6 +30,12 @@ private struct SettingsView: View {
                     ForEach(AnnouncementStyle.allCases) { Text($0.label).tag($0) }
                 }
             }
+            Section("Open notch") {
+                Picker("Show", selection: $preferences.contents) {
+                    ForEach(OpenContents.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Stay open while music plays", isOn: $preferences.staysOpen)
+            }
             Section("Cat") {
                 Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
                 LabeledContent("Hide after music stops") {
@@ -54,7 +60,8 @@ private struct SettingsView: View {
                 Text("Beat")
             } footer: {
                 Text("If the cat nods too early on Bluetooth headphones, move Timing to the right.")
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             if model.cannotHear {
                 Section("Permission") {

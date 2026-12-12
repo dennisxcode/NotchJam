@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import NotchJamCore
 import SwiftUI
 
@@ -9,6 +10,8 @@ final class NotchController {
     private let audio = AudioTap()
     private let spotify = SpotifyPlayer()
     private let browsers = BrowserPlayer()
+    private let musicCheck = MusicCheck()
+    private var preferenceChange: AnyCancellable?
     /// Keyed by the app's bundle identifier.
     private var follower = SourceFollower<String>()
     private var tracks: [String: Track] = [:]
@@ -38,7 +41,9 @@ final class NotchController {
     private static let leaveDelay = 0.25
 
     func start() {
-        panel = NotchPanel(content: NotchView(model: model, preferences: preferences, audio: audio) { [weak self] in self?.showSettings() })
+        panel = NotchPanel(content: NotchView(model: model, preferences: preferences, audio: audio,
+                                              send: { [weak self] in self?.send($0) },
+                                              openSettings: { [weak self] in self?.showSettings() }))
         findScreen()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.findScreen()
@@ -53,7 +58,9 @@ final class NotchController {
         spotify.start()
         browsers.onChange = { [weak self] in self?.sourceChanged($0.rawValue, $1, isPlaying: $2) }
         browsers.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: "browser") }
+        browsers.onControlChange = { [weak self] in self?.updateControls() }
         browsers.start()
+        preferenceChange = preferences.$staysOpen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.settle() }
         // For development: open --env NOTCHJAM_LISTEN=<bundle id> build/NotchJam.app
         if let app = ProcessInfo.processInfo.environment["NOTCHJAM_LISTEN"] {
             sourceChanged(app, Track(id: app, title: "Listening to", artist: app), isPlaying: true)
@@ -103,6 +110,27 @@ final class NotchController {
         showArtwork()
     }
 
+    private func checkForMusic(_ track: Track, from source: String) {
+        guard let browser = BrowserPlayer.Browser(rawValue: source) else {
+            // Podcasts and adverts in Spotify are not for dancing either.
+            model.isMusic = !track.id.hasPrefix("spotify:episode:") && !track.id.hasPrefix("spotify:ad:")
+            return
+        }
+        musicCheck.check(track, in: browser) { [weak self] id in
+            guard let self, self.model.track?.id == id else { return }
+            self.model.isMusic = true
+        }
+    }
+
+    private func send(_ command: PlayerCommand) {
+        if follower.current == SpotifyPlayer.bundleID { spotify.send(command) } else { browsers.send(command) }
+    }
+
+    private func updateControls() {
+        let canControl = follower.current == SpotifyPlayer.bundleID || browsers.canControl
+        if canControl != model.canControl { model.canControl = canControl }
+    }
+
     private func showArtwork() {
         guard let image = artwork.values.first(where: { $0.trackID == model.track?.id })?.image, image !== model.artwork else { return }
         model.artwork = image
@@ -115,12 +143,15 @@ final class NotchController {
         if isNewSong {
             model.artwork = nil
             model.colors = [.white]
+            model.isMusic = false
+            if let track { checkForMusic(track, from: source) }
             preferences.speed = .normal
             preferences.flipsBeat = false
             audio.startNewSong()
         }
         if let track { model.track = track }
         showArtwork()
+        updateControls()
         model.isPlaying = isPlaying
 
         hide?.cancel()
@@ -157,7 +188,7 @@ final class NotchController {
         let earliest = Date.now + Self.announcement + Self.waveTurn
         catEntrance = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
             guard let self, self.isPresent else { timer.invalidate(); return }
-            guard Date.now >= earliest, self.audio.snapshot.isLocked else { return }
+            guard Date.now >= earliest, self.model.isMusic, self.audio.snapshot.isLocked else { return }
             self.model.showsCat = true
             timer.invalidate()
         }
@@ -165,7 +196,7 @@ final class NotchController {
 
     /// Works out what to show from everything that is going on.
     private func settle() {
-        let next: NotchStage = isHovering ? .open : (!isPresent ? .hidden : (isAnnouncing ? .announcing : .slim))
+        let next: NotchStage = isHovering || (isPresent && preferences.staysOpen) ? .open : (!isPresent ? .hidden : (isAnnouncing ? .announcing : .slim))
         if next != model.stage { model.stage = next }
         panel.ignoresMouseEvents = next != .open
 
