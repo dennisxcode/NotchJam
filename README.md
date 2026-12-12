@@ -21,7 +21,7 @@ It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Ed
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="Blinding Lights is paused, resumed and skipped to Levitating from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
+<td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="butterflies. by Brent Faiyaz is paused, resumed and skipped to Best Part by Daniel Caesar from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
 <td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A purple blob dances in place of the cat to Take On Me."><br><b>Your own clip</b><br>Swap the cat for any GIF, MP4 or MOV. It loops to the beat too.</td>
 </tr>
 <tr>
@@ -33,7 +33,7 @@ It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Ed
 <td width="50%" valign="top"><img src="docs/demos/video.webp" alt="A pancake tutorial shows its thumbnail and a soundwave, but no cat."><br><b>No cat without music</b><br>Other videos get a soundwave, or nothing at all if you prefer.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Dreams and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
+<td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Clementine by grentperez and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
 <td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the cat</li><li>Which apps to listen to</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Open at login</li></ul></td>
 </tr>
 </table>
