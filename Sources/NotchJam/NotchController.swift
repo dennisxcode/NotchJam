@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import IOKit
 import NotchJamCore
 import SwiftUI
 
@@ -9,13 +10,12 @@ final class NotchController {
     private let preferences = Preferences()
     private let audio = AudioTap()
     private let spotify = SpotifyPlayer()
-    private let browsers = BrowserPlayer()
+    private let others = SystemPlayer()
     private let musicCheck = MusicCheck()
-    private var preferenceChange: AnyCancellable?
-    /// Keyed by the app's bundle identifier.
-    private var follower = SourceFollower<String>()
-    private var tracks: [String: Track] = [:]
-    private var artwork: [String: (trackID: String, image: NSImage)] = [:]
+    private var changes: Set<AnyCancellable> = []
+    private var follower = SourceFollower<MediaApp>()
+    private var tracks: [MediaApp: Track] = [:]
+    private var artwork: [MediaApp: (trackID: String, image: NSImage)] = [:]
     private var panel: NotchPanel!
     private var settings: SettingsWindow?
 
@@ -53,23 +53,20 @@ final class NotchController {
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.pointerMoved() }) { monitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in self?.pointerMoved(); return event }) { monitors.append(monitor) }
 
-        spotify.onChange = { [weak self] in self?.sourceChanged(SpotifyPlayer.bundleID, $0, isPlaying: $1) }
-        spotify.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: SpotifyPlayer.bundleID) }
-        spotify.start()
-        browsers.onChange = { [weak self] in self?.sourceChanged($0.rawValue, $1, isPlaying: $2) }
-        browsers.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: "browser") }
-        browsers.onControlChange = { [weak self] in self?.updateControls() }
-        browsers.start()
-        preferenceChange = preferences.$staysOpen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.settle() }
-        // For development: open --env NOTCHJAM_LISTEN=<bundle id> build/NotchJam.app
-        if let app = ProcessInfo.processInfo.environment["NOTCHJAM_LISTEN"] {
-            sourceChanged(app, Track(id: app, title: "Listening to", artist: app), isPlaying: true)
-        }
+        spotify.onChange = { [weak self] in self?.sourceChanged(.spotify, $0, isPlaying: $1) }
+        spotify.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: .spotify) }
+        others.onChange = { [weak self] in self?.sourceChanged($0, $1, isPlaying: $2) }
+        others.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: $2) }
+        others.onControlChange = { [weak self] in self?.updateControls() }
+        others.isEnabled = { [weak self] in self?.preferences.apps.contains($0) ?? false }
+        others.start()
+        preferences.$staysOpen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.settle() }.store(in: &changes)
+        preferences.$apps.receive(on: DispatchQueue.main).sink { [weak self] in self?.chosenAppsChanged($0) }.store(in: &changes)
     }
 
     func stop() {
         spotify.stop()
-        browsers.stop()
+        others.stop()
         monitors.forEach(NSEvent.removeMonitor)
         audio.stopAndWait()
     }
@@ -82,20 +79,41 @@ final class NotchController {
     // MARK: - Screen
 
     private func findScreen() {
-        // Built-in display only. With the lid closed there is nowhere to be.
+        // Built-in display only. With a laptop's lid closed there is nowhere
+        // to be, while a desktop Mac uses its main screen.
         screen = NSScreen.screens.first {
             guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
             return CGDisplayIsBuiltin(id) != 0
-        }
+        } ?? (Self.isLaptop ? nil : NSScreen.screens.first)
         guard let screen else { panel.orderOut(nil); return }
         model.notch = NotchSize(screen: screen)
         panel.place(on: screen)
         panel.orderFrontRegardless()
     }
 
+    /// Only laptops have a lid to report on.
+    private static let isLaptop: Bool = {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"))
+        defer { IOObjectRelease(service) }
+        return IORegistryEntryCreateCFProperty(service, "AppleClamshellState" as CFString, kCFAllocatorDefault, 0) != nil
+    }()
+
     // MARK: - Player
 
-    private func sourceChanged(_ source: String, _ track: Track?, isPlaying: Bool) {
+    /// Apps that were switched off are left alone completely.
+    private func chosenAppsChanged(_ apps: Set<MediaApp>) {
+        if apps.contains(.spotify) {
+            spotify.start()
+        } else {
+            spotify.stop()
+            sourceChanged(.spotify, nil, isPlaying: false)
+        }
+        others.refresh()
+    }
+
+    private func sourceChanged(_ source: MediaApp, _ track: Track?, isPlaying: Bool) {
+        // An answer may still arrive just after an app was switched off.
+        guard preferences.apps.contains(source) || !isPlaying else { return }
         tracks[source] = track
         let before = follower.current
         follower.update(source, isPlaying: isPlaying && track != nil)
@@ -105,29 +123,30 @@ final class NotchController {
     }
 
     /// Players keep one cover each, for when the notch comes back to them.
-    private func artworkArrived(_ image: NSImage, trackID: String, from player: String) {
+    private func artworkArrived(_ image: NSImage, trackID: String, from player: MediaApp) {
         artwork[player] = (trackID, image)
         showArtwork()
     }
 
-    private func checkForMusic(_ track: Track, from source: String) {
-        guard let browser = BrowserPlayer.Browser(rawValue: source) else {
+    private func checkForMusic(_ track: Track, from source: MediaApp) {
+        guard source.isBrowser else {
             // Podcasts and adverts in Spotify are not for dancing either.
             model.isMusic = !track.id.hasPrefix("spotify:episode:") && !track.id.hasPrefix("spotify:ad:")
             return
         }
-        musicCheck.check(track, in: browser) { [weak self] id in
+        musicCheck.check(track, in: source) { [weak self] id in
             guard let self, self.model.track?.id == id else { return }
             self.model.isMusic = true
         }
     }
 
     private func send(_ command: PlayerCommand) {
-        if follower.current == SpotifyPlayer.bundleID { spotify.send(command) } else { browsers.send(command) }
+        guard let current = follower.current else { return }
+        if current == .spotify { spotify.send(command) } else { others.send(command, to: current) }
     }
 
     private func updateControls() {
-        let canControl = follower.current == SpotifyPlayer.bundleID || browsers.canControl
+        let canControl = follower.current.map { $0 == .spotify || others.canControl($0) } ?? false
         if canControl != model.canControl { model.canControl = canControl }
     }
 
@@ -137,7 +156,7 @@ final class NotchController {
         model.colors = ArtworkColors.pick(from: image)
     }
 
-    private func show(_ track: Track?, from source: String, isPlaying: Bool) {
+    private func show(_ track: Track?, from source: MediaApp, isPlaying: Bool) {
         let isNewSong = track != nil && track?.id != model.track?.id
         let started = isPlaying && !model.isPlaying
         if isNewSong {
@@ -157,7 +176,7 @@ final class NotchController {
         hide?.cancel()
         if isPlaying {
             rest?.cancel()
-            audio.start(bundleID: source)
+            audio.start(bundleID: source.rawValue)
             watchHearing(true)
             // Announce new songs, and songs resumed after the cat had left.
             if isNewSong || (started && !isPresent) { announce() }
@@ -201,12 +220,12 @@ final class NotchController {
         panel.ignoresMouseEvents = next != .open
 
         rest?.cancel()
-        if next != .hidden { CatClip.shared.load() }
+        if next != .hidden { Clip.shared.load() }
         if !isPresent, next == .hidden {
             // Once everything has slid away, stop listening and free the cat.
             let work = DispatchWorkItem { [weak self] in
                 self?.audio.stop()
-                CatClip.shared.unload()
+                Clip.shared.unload()
             }
             rest = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)

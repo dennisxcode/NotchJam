@@ -14,14 +14,20 @@ enum NotchStage: Equatable {
 
 /// The real notch, or a stand-in on screens without one.
 struct NotchSize: Equatable {
-    var width: CGFloat = 200
-    var height: CGFloat = 32
+    /// The stand-in only has to separate left from right.
+    var width: CGFloat = 60
+    var height: CGFloat = 24
+    var isReal = false
 
     init() {}
     init(screen: NSScreen) {
         if let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea, screen.safeAreaInsets.top > 0 {
             width = right.minX - left.maxX
             height = screen.safeAreaInsets.top
+            isReal = true
+        } else {
+            // As tall as the menu bar, also when that is hidden.
+            height = min(max(screen.frame.maxY - screen.visibleFrame.maxY, NSStatusBar.system.thickness), 40)
         }
     }
 }
@@ -75,7 +81,7 @@ final class NotchModel: ObservableObject {
         case .announcing: CGSize(width: max(Self.announcedWidth, notch.width + Self.wing * 2), height: notch.height + Self.announcedBody)
         // Wide enough to keep the gear clear of the camera.
         case .open where preferences.contents == .cat:
-            CGSize(width: notch.width + Self.wing * 2, height: notch.height + catHeight(preferences) + 4)
+            CGSize(width: max(notch.width + Self.wing * 2, 240), height: notch.height + catHeight(preferences) + 4)
         case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4))
         }
     }

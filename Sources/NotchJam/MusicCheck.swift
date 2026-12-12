@@ -15,12 +15,12 @@ final class MusicCheck {
     private static let delays = [0.0, 1.5, 4, 10]
 
     /// Calls back on the main queue, and only if the answer is yes.
-    func check(_ track: Track, in browser: BrowserPlayer.Browser, isMusic: @escaping (_ trackID: String) -> Void) {
+    func check(_ track: Track, in browser: MediaApp, isMusic: @escaping (_ trackID: String) -> Void) {
         wanted = track.id
         attempt(0, track, browser, isMusic)
     }
 
-    private func attempt(_ number: Int, _ track: Track, _ browser: BrowserPlayer.Browser, _ isMusic: @escaping (String) -> Void) {
+    private func attempt(_ number: Int, _ track: Track, _ browser: MediaApp, _ isMusic: @escaping (String) -> Void) {
         guard number < Self.delays.count else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.delays[number]) { [weak self] in
             guard let self, self.wanted == track.id else { return }
@@ -58,7 +58,7 @@ final class MusicCheck {
         }.resume()
     }
 
-    private static func tabs(of browser: BrowserPlayer.Browser) -> [MediaSite.Tab] {
+    private static func tabs(of browser: MediaApp) -> [MediaSite.Tab] {
         let app = ScriptableApp(bundleID: browser.rawValue)
         guard app.isAllowed() else { return [] }
         let (tab, address) = browser == .safari ? ("bTab", "pURL") : ("CrTb", "URL ")

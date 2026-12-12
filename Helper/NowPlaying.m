@@ -104,6 +104,8 @@ __attribute__((visibility("default"))) void notchjam_watch(void) {
         dispatch_source_set_event_handler(input, ^{
             char byte;
             if (read(STDIN_FILENO, &byte, 1) <= 0) exit(0);
+            // Asked to repeat everything.
+            if (byte == 'r') { lastLine = nil; lastArtwork = nil; report_soon(); return; }
             // One letter per button: toggle, next, previous.
             int command = byte == 't' ? 2 : byte == 'n' ? 4 : byte == 'p' ? 5 : -1;
             if (command >= 0 && sendCommand) sendCommand(command, nil);

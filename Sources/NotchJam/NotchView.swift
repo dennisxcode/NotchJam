@@ -37,6 +37,7 @@ struct NotchShape: Shape {
 struct NotchView: View {
     @ObservedObject var model: NotchModel
     @ObservedObject var preferences: Preferences
+    @ObservedObject var clip = Clip.shared
     let audio: AudioTap
     let send: (PlayerCommand) -> Void
     let openSettings: () -> Void
@@ -46,8 +47,16 @@ struct NotchView: View {
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
     private var catSize: CGSize {
         let height = stage == .open ? model.catHeight(preferences) : model.notch.height
-        return CGSize(width: height * CatClip.aspectRatio, height: height)
+        guard !clip.isCat else { return CGSize(width: height * clip.aspectRatio, height: height) }
+        // Other clips keep clear of the edges, and may have any shape.
+        let room = stage == .open ? CGSize(width: isCatOnly ? size.width - 32 : 140, height: height - 16)
+            : CGSize(width: NotchModel.wing - 10, height: height - 10)
+        let scale = min(room.width / clip.aspectRatio, room.height)
+        return CGSize(width: scale * clip.aspectRatio, height: scale)
     }
+    /// The cat's clip is cropped flat on one side. That side goes to the
+    /// right edge, or behind the camera when there is one.
+    private var isMirrored: Bool { clip.isCat && (stage == .open || !model.notch.isReal) }
     /// Until the beat is found the soundwave stands in, so that the cat is
     /// never seen frozen while music plays.
     private var catIsOut: Bool { (stage == .open && (model.showsCat || (!model.isPlaying && (model.isMusic || model.track == nil)))) || (stage == .slim && model.showsCat) }
@@ -68,7 +77,8 @@ struct NotchView: View {
         GeometryReader { space in
             let middle = space.size.width / 2
             ZStack(alignment: .topLeading) {
-                shape.fill(.black)
+                // Without a real notch there is nothing to see while hidden.
+                shape.fill(.black).opacity(stage == .hidden && !model.notch.isReal ? 0 : 1)
                 artwork.position(artworkCenter(middle))
                 titles.position(x: middle - size.width / 2 + titleInset + titleWidth / 2, y: bodyCenter)
                 sidewaysTitles(middle)
@@ -84,6 +94,7 @@ struct NotchView: View {
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
         .animation(motion, value: preferences.contents)
+        .animation(motion, value: clip.name)
         .animation(reduceMotion ? .smooth(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15), value: model.showsCat)
         .animation(.smooth(duration: 0.3), value: model.artwork)
         .ignoresSafeArea()
@@ -101,7 +112,8 @@ struct NotchView: View {
         switch stage {
         case .open: 70
         case .announcing where !isSideways: 50
-        case .slim, .announcing: model.notch.height - 13
+        // A menu bar without a notch is thinner, so leave less of a margin.
+        case .slim, .announcing: max(model.notch.height - 13, model.notch.height * 0.7)
         case .hidden: 14
         }
     }
@@ -119,7 +131,13 @@ struct NotchView: View {
     }
 
     private func catCenter(_ middle: CGFloat) -> CGPoint {
-        switch stage {
+        if !clip.isCat, stage == .open {
+            return CGPoint(x: isCatOnly ? middle : middle + size.width / 2 - 16 - catSize.width / 2, y: bodyCenter)
+        }
+        if !clip.isCat || !model.notch.isReal, stage == .slim {
+            return clip.isCat ? CGPoint(x: middle + size.width / 2 - catSize.width / 2, y: catSize.height / 2) : waveCenter(middle)
+        }
+        return switch stage {
         // Mirrored and flush right, so the clip's cropped side meets the edge.
         case .open: CGPoint(x: middle + size.width / 2 - catSize.width / 2, y: size.height - catSize.height / 2)
         // Leaning out from behind the real notch, which hides the cropped side.
@@ -131,7 +149,7 @@ struct NotchView: View {
     /// Next to the cover, or at the edge when there is none.
     private var titleInset: CGFloat { model.track == nil ? 22 : 18 + artworkSide + 12 }
     private var titleWidth: CGFloat {
-        let taken = titleInset + (stage == .open ? preferences.catSize * 0.98 : 62)
+        let taken = titleInset + (stage == .open ? (clip.isCat ? preferences.catSize * 0.98 : catSize.width + 28) : 62)
         return max(60, size.width - taken)
     }
 
@@ -223,9 +241,9 @@ struct NotchView: View {
     private var cat: some View {
         Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut)
             .frame(width: catSize.width, height: catSize.height)
-            .scaleEffect(x: stage == .open ? -1 : 1)
+            .scaleEffect(x: isMirrored ? -1 : 1)
             .opacity(catIsOut ? 1 : 0)
-            .accessibilityLabel("Dancing cat")
+            .accessibilityLabel(clip.isCat ? "Dancing cat" : "Dancing clip")
     }
 
     private var gear: some View {

@@ -43,6 +43,7 @@ final class Preferences: ObservableObject {
     @Published var announcement: AnnouncementStyle { didSet { store.set(announcement.rawValue, forKey: "announcement") } }
     @Published var contents: OpenContents { didSet { store.set(contents.rawValue, forKey: "contents") } }
     @Published var staysOpen: Bool { didSet { store.set(staysOpen, forKey: "staysOpen") } }
+    @Published var apps: Set<MediaApp> { didSet { store.set(apps.map(\.rawValue).sorted(), forKey: "apps") } }
     /// Corrections for the current song. They start over with the next one.
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
@@ -63,5 +64,6 @@ final class Preferences: ObservableObject {
         announcement = store.string(forKey: "announcement").flatMap(AnnouncementStyle.init) ?? .sideways
         contents = store.string(forKey: "contents").flatMap(OpenContents.init) ?? .controls
         staysOpen = store.bool(forKey: "staysOpen")
+        apps = store.stringArray(forKey: "apps").map { Set($0.compactMap(MediaApp.init(rawValue:))) } ?? MediaApp.usual
     }
 }

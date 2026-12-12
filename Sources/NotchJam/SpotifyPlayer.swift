@@ -10,7 +10,7 @@ enum PlayerCommand { case previous, toggle, next }
 
 /// Follows the Spotify app: what is playing, and its cover.
 final class SpotifyPlayer {
-    static let bundleID = "com.spotify.client"
+    static let bundleID = MediaApp.spotify.rawValue
 
     /// Called on the main queue whenever the track or playing state changes.
     var onChange: ((Track?, _ isPlaying: Bool) -> Void)?
@@ -24,6 +24,7 @@ final class SpotifyPlayer {
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty }
 
     func start() {
+        guard observers.isEmpty else { return }
         let distributed = DistributedNotificationCenter.default()
         observers.append((distributed, distributed.addObserver(
             forName: Notification.Name("com.spotify.client.PlaybackStateChanged"), object: nil, queue: .main) { [weak self] note in

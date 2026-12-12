@@ -1,4 +1,6 @@
 import AppKit
+import NotchJamCore
+import ServiceManagement
 import SwiftUI
 
 final class SettingsWindow {
@@ -18,15 +20,90 @@ final class SettingsWindow {
     }
 }
 
-private struct SettingsView: View {
+struct SettingsView: View {
+    enum Page { case general, notch, clip, beat }
+
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
     let audio: AudioTap
+    @State var page = Page.general
+
+    var body: some View {
+        TabView(selection: $page) {
+            GeneralPage(preferences: preferences, model: model)
+                .tabItem { Label("General", systemImage: "gearshape") }.tag(Page.general)
+            NotchPage(preferences: preferences)
+                .tabItem { Label("Notch", systemImage: "macbook") }.tag(Page.notch)
+            ClipPage(preferences: preferences, clip: .shared)
+                .tabItem { Label("Cat", systemImage: "cat") }.tag(Page.clip)
+            BeatPage(preferences: preferences, model: model, audio: audio)
+                .tabItem { Label("Beat", systemImage: "metronome") }.tag(Page.beat)
+        }
+        .formStyle(.grouped)
+        .frame(width: 480, height: 430)
+    }
+}
+
+private struct GeneralPage: View {
+    @ObservedObject var preferences: Preferences
+    @ObservedObject var model: NotchModel
+    @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginProblem: String?
 
     var body: some View {
         Form {
-            Section("Notch") {
-                Picker("When a new song starts, expand", selection: $preferences.announcement) {
+            if model.cannotHear {
+                Section {
+                    Text("NotchJam can't hear the music. Turn it on under System Audio Recording Only, then open NotchJam again. If the player is muted, turn it up.")
+                    Button("Open Privacy Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+                    }
+                }
+            }
+            Section("Listen to") {
+                ForEach(MediaApp.allCases.filter { $0.location != nil }) { app in
+                    Toggle(isOn: Binding(get: { preferences.apps.contains(app) },
+                                         set: { if $0 { preferences.apps.insert(app) } else { preferences.apps.remove(app) } })) {
+                        HStack {
+                            if let path = app.location?.path {
+                                Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 20, height: 20)
+                            }
+                            Text(app.name)
+                        }
+                    }
+                }
+            }
+            Section {
+                Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
+                if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
+                Button("Quit NotchJam") { NSApp.terminate(nil) }
+            }
+        }
+        .onAppear { opensAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func setOpensAtLogin(_ on: Bool) {
+        loginProblem = nil
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            loginProblem = error.localizedDescription
+        }
+        if SMAppService.mainApp.status == .requiresApproval {
+            loginProblem = "Allow NotchJam under Login Items in System Settings."
+            SMAppService.openSystemSettingsLoginItems()
+        }
+        opensAtLogin = SMAppService.mainApp.status == .enabled
+    }
+}
+
+private struct NotchPage: View {
+    @ObservedObject var preferences: Preferences
+
+    var body: some View {
+        Form {
+            Section("New song") {
+                Picker("Expand", selection: $preferences.announcement) {
                     ForEach(AnnouncementStyle.allCases) { Text($0.label).tag($0) }
                 }
             }
@@ -36,19 +113,66 @@ private struct SettingsView: View {
                 }
                 Toggle("Stay open while music plays", isOn: $preferences.staysOpen)
             }
-            Section("Cat") {
-                Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
+            Section {
                 LabeledContent("Hide after music stops") {
                     Stepper("\(Int(preferences.hideDelay)) s", value: $preferences.hideDelay, in: Preferences.hideDelays, step: 1)
                 }
             }
+        }
+    }
+}
+
+private struct ClipPage: View {
+    @ObservedObject var preferences: Preferences
+    @ObservedObject var clip: Clip
+
+    var body: some View {
+        Form {
             Section {
+                LabeledContent("Clip", value: clip.isImporting ? "Loading…" : (clip.name ?? "Jamming cat"))
+                HStack {
+                    Button("Choose Your Own…", action: choose).disabled(clip.isImporting)
+                    if !clip.isCat { Button("Use the Cat", action: clip.useCat) }
+                }
+                if let problem = clip.problem { Text(problem).foregroundStyle(.orange) }
+                if !clip.isCat {
+                    LabeledContent("Beats per loop") {
+                        Stepper("\(clip.beatsPerLoop)", value: $clip.beatsPerLoop, in: Clip.beatChoices)
+                    }
+                }
+            } footer: {
+                Note("GIF, MP4 or MOV. It works best when the clip starts on a beat and loops cleanly. Only the first \(Int(Clip.longest)) seconds are used.")
+            }
+            Section {
+                Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
+            }
+        }
+    }
+
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = Clip.types
+        panel.message = "Choose a clip that dances to the beat"
+        if panel.runModal() == .OK, let url = panel.url { clip.choose(url) }
+    }
+}
+
+private struct BeatPage: View {
+    @ObservedObject var preferences: Preferences
+    @ObservedObject var model: NotchModel
+    let audio: AudioTap
+
+    var body: some View {
+        Form {
+            Section("This song") {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in LabeledContent("Tempo", value: tempo) }
-                Picker("Speed for this song", selection: $preferences.speed) {
+                Picker("Speed", selection: $preferences.speed) {
                     ForEach(BeatSpeed.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Nod on the offbeat for this song", isOn: $preferences.flipsBeat)
+                Toggle("Nod on the offbeat", isOn: $preferences.flipsBeat)
+            }
+            Section {
                 LabeledContent("Timing") {
                     HStack {
                         Slider(value: $preferences.timingOffset, in: Preferences.offsets)
@@ -56,26 +180,10 @@ private struct SettingsView: View {
                         Button("Reset") { preferences.timingOffset = 0 }.disabled(preferences.timingOffset == 0)
                     }
                 }
-            } header: {
-                Text("Beat")
             } footer: {
-                Text("If the cat nods too early on Bluetooth headphones, move Timing to the right.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Note("If the nods come too early on Bluetooth headphones, move Timing to the right.")
             }
-            if model.cannotHear {
-                Section("Permission") {
-                    Text("NotchJam can't hear the music. Turn it on under System Audio Recording Only, then open NotchJam again. If the player is muted, turn it up.")
-                    Button("Open Privacy Settings") {
-                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
-                    }
-                }
-            }
-            Section { Button("Quit NotchJam") { NSApp.terminate(nil) } }
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var tempo: String {
@@ -83,5 +191,15 @@ private struct SettingsView: View {
         guard model.isPlaying else { return "Nothing playing" }
         guard snapshot.isLocked, let clock = snapshot.clock else { return "Finding the beat…" }
         return "\(Int((clock.bpm * preferences.speed.rawValue).rounded())) BPM"
+    }
+}
+
+private struct Note: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.callout).foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

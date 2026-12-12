@@ -50,6 +50,7 @@ final class CatView: FrameDrivenView {
 
     private var position = 0.0
     private let fade = CAGradientLayer()
+    private var generation = -1
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -58,7 +59,6 @@ final class CatView: FrameDrivenView {
         fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
         fade.startPoint = CGPoint(x: 0.5, y: 1)
         fade.endPoint = CGPoint(x: 0.5, y: 0.86)
-        layer?.mask = fade
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
@@ -67,11 +67,19 @@ final class CatView: FrameDrivenView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fade.frame = bounds
+        if !Clip.shared.isCat { layer?.cornerRadius = min(8, bounds.height * 0.18) }
         CATransaction.commit()
     }
 
     override func step(now: Double, elapsed: Double) {
         guard let preferences, let snapshot = audio?.snapshot else { return }
+        if generation != Clip.shared.generation {
+            generation = Clip.shared.generation
+            layer?.contents = nil
+            layer?.mask = Clip.shared.isCat ? fade : nil
+            layer?.cornerRadius = 0
+            needsLayout = true
+        }
         let before = position
         if isPlaying, let clock = snapshot.clock {
             let speed = preferences.speed.rawValue
@@ -87,7 +95,7 @@ final class CatView: FrameDrivenView {
             let rest = position.rounded(.up)
             position = min(rest, position + elapsed * 1.6)
         }
-        if position != before || layer?.contents == nil, let frame = CatClip.shared.frame(atBeat: position) {
+        if position != before || layer?.contents == nil, let frame = Clip.shared.frame(atBeat: position) {
             layer?.contents = frame
         }
     }
