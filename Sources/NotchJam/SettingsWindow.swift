@@ -43,7 +43,7 @@ struct SettingsView: View {
             NotchPage(preferences: preferences)
                 .tabItem { Label("Notch", systemImage: "macbook") }.tag(Page.notch)
             ClipPage(preferences: preferences, clip: .shared)
-                .tabItem { Label("Cat", systemImage: "cat") }.tag(Page.clip)
+                .tabItem { Label("Dancer", systemImage: "cat") }.tag(Page.clip)
             BeatPage(preferences: preferences, model: model, audio: audio)
                 .tabItem { Label("Beat", systemImage: "metronome") }.tag(Page.beat)
         }
@@ -148,19 +148,22 @@ private struct ClipPage: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("Clip", value: clip.isImporting ? "Loading…" : (clip.name ?? "Jamming cat"))
-                HStack {
-                    Button("Choose Your Own…", action: choose).disabled(clip.isImporting)
-                    if !clip.isCat { Button("Use the Cat", action: clip.useCat) }
+                Picker("Dancer", selection: Binding(get: { clip.builtIn }, set: clip.use)) {
+                    ForEach(BuiltInClip.allCases) { Text($0.label).tag(Optional($0)) }
+                    if let name = clip.name {
+                        Divider()
+                        Text(name).tag(BuiltInClip?.none)
+                    }
                 }
+                Button(clip.isImporting ? "Loading…" : "Choose Your Own…", action: choose).disabled(clip.isImporting)
                 if let problem = clip.problem { Text(problem).foregroundStyle(.orange) }
-                if !clip.isCat {
+                if clip.builtIn == nil {
                     LabeledContent("Beats per loop") {
                         Stepper("\(clip.beatsPerLoop)", value: $clip.beatsPerLoop, in: Clip.beatChoices)
                     }
                 }
             } footer: {
-                Note("GIF, MP4 or MOV. It works best when the clip starts on a beat and loops cleanly. Only the first \(Int(Clip.longest)) seconds are used.")
+                Note("Your own can be a GIF, MP4 or MOV. It works best when the clip starts on a beat and loops cleanly. Only the first \(Int(Clip.longest)) seconds are used.")
             }
             Section {
                 Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }

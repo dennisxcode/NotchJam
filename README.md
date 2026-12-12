@@ -22,11 +22,11 @@ It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Ed
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="butterflies. by Brent Faiyaz is paused, resumed and skipped to Best Part by Daniel Caesar from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
-<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A purple blob dances in place of the cat to Take On Me."><br><b>Your own clip</b><br>Swap the cat for any GIF, MP4 or MOV. It loops to the beat too.</td>
+<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A spinning raccoon dances to Take On Me, then an orange blob takes over."><br><b>Pick a dancer</b><br>The cat, a spinning raccoon, a bouncy blob, or your own GIF, MP4 or MOV.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/speed.webp" alt="The cat nods to Bad Habit at half, normal and double speed."><br><b>Half or double speed</b><br>For songs that feel slower or faster than they are. Remembered for each song.</td>
-<td width="50%" valign="top"><img src="docs/demos/catonly.webp" alt="The open notch shows only a large cat, nodding to Billie Jean."><br><b>Just the cat</b><br>Choose what the open notch shows: the cat, the song, or the controls too.</td>
+<td width="50%" valign="top"><img src="docs/demos/catonly.webp" alt="The open notch shows only a large cat, nodding to Billie Jean."><br><b>Just the dancer</b><br>Choose what the open notch shows: the dancer, the song, or the controls too.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/down.webp" alt="The notch grows downwards to announce Get Lucky, then shrinks."><br><b>Two ways to announce a song</b><br>Sideways, as above, or downwards.</td>
@@ -34,7 +34,7 @@ It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Ed
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Clementine by grentperez and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
-<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the cat</li><li>Which apps to listen to</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Open at login</li></ul></td>
+<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Which apps to listen to</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Open at login</li></ul></td>
 </tr>
 </table>
 
@@ -119,4 +119,4 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 
 The code is under the [MIT license](LICENSE). The notch's design was inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils), without using its code.
 
-The cat clip, which the icon also uses, is **not** covered by that license, and neither are the album covers in the demos. The clip is a well-known meme, taken from Cat Jam Synced, and I don't know who owns it. If it's yours and you want it removed, please open an issue.
+The cat and raccoon clips are **not** covered by that license, and neither are the icon, which uses the cat, and the album covers in the demos. Both clips are well-known memes, and I don't know who owns them. The cat comes from Cat Jam Synced. If one is yours and you want it removed, please open an issue. The blob was made for NotchJam.

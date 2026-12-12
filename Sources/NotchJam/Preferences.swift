@@ -25,9 +25,9 @@ enum OpenContents: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .cat: "Cat"
-        case .song: "Cat and song"
-        case .controls: "Cat, song and controls"
+        case .cat: "Dancer"
+        case .song: "Dancer and song"
+        case .controls: "Dancer, song and controls"
         }
     }
 }

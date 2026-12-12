@@ -3,14 +3,31 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-/// The animation that dances: the cat, or a clip the user picked. Main
+/// The dancers that come with the app.
+enum BuiltInClip: String, CaseIterable, Identifiable {
+    case cat, raccoon, blob
+    var id: String { rawValue }
+    var label: String { self == .cat ? "Jamming cat" : (self == .raccoon ? "Spinning raccoon" : "Bouncy blob") }
+    var folder: String { rawValue.capitalized }
+    var aspectRatio: Double { self == .cat ? 400.0 / 306.0 : 1 }
+    /// Frames on disk. The cat has only half, as it plays forward and back.
+    var frameCount: Int { self == .cat ? 163 : (self == .raccoon ? 71 : 48) }
+    /// For clips that move evenly: the beats in one loop, and the frame that
+    /// the first of them falls on. The cat has its own table.
+    var beats: Double { self == .raccoon ? 18 : 2 }
+    var firstBeat: Double { self == .raccoon ? 2 : 0 }
+}
+
+/// The animation that dances: one of the app's own, or a clip the user picked. Main
 /// thread only, apart from the decoding.
 final class Clip: ObservableObject {
     static let shared = Clip()
 
-    /// Name of the user's own clip, nil for the cat.
+    /// Nil while the user's own clip is chosen.
+    @Published private(set) var builtIn: BuiltInClip? = .cat
+    /// Name of the user's own clip, if there is one.
     @Published private(set) var name: String?
-    @Published private(set) var aspectRatio = catAspectRatio
+    @Published private(set) var aspectRatio = BuiltInClip.cat.aspectRatio
     @Published private(set) var isImporting = false
     @Published private(set) var problem: String?
     /// How many beats the user's clip lasts before it repeats.
@@ -18,7 +35,8 @@ final class Clip: ObservableObject {
     /// Changes whenever the frames are replaced by different ones.
     private(set) var generation = 0
 
-    var isCat: Bool { name == nil }
+    /// The cat leans out from the edge. Other clips sit in a frame.
+    var isCat: Bool { builtIn == .cat }
 
     static let types: [UTType] = [.gif, .mpeg4Movie, .quickTimeMovie]
     static let longest = 10.0
@@ -26,7 +44,6 @@ final class Clip: ObservableObject {
     private static let mostFrames = 240
     private static let framesPerSecond = 25.0
 
-    private static let catAspectRatio = 400.0 / 306.0
     /// Frame at the bottom of each of the cat's 22 bobs, which is where the
     /// beat goes. Its clip has 325 frames.
     private static let catBeats: [Double] = [
@@ -47,11 +64,14 @@ final class Clip: ObservableObject {
         self.folder = folder
         beatsPerLoop = min(max(store.integer(forKey: "clipBeats"), 1), 64)
         if let file = customFile, FileManager.default.fileExists(atPath: file.path) {
-            name = store.string(forKey: "clipName")
-            aspectRatio = max(0.2, store.double(forKey: "clipAspect"))
+            name = store.string(forKey: "clipName") ?? file.lastPathComponent
         }
+        // Before there was a choice, having a clip meant using it.
+        builtIn = BuiltInClip(rawValue: store.string(forKey: "clip") ?? "") ?? (name == nil ? .cat : nil)
+        aspectRatio = builtIn?.aspectRatio ?? customAspect
     }
 
+    private var customAspect: Double { max(0.2, store.double(forKey: "clipAspect")) }
     private var customFile: URL? {
         store.string(forKey: "clipFile").map { folder.appendingPathComponent($0) }
     }
@@ -88,7 +108,9 @@ final class Clip: ObservableObject {
         store.set(url.lastPathComponent, forKey: "clipName")
         store.set(Double(first.width) / Double(first.height), forKey: "clipAspect")
         name = url.lastPathComponent
-        aspectRatio = Double(first.width) / Double(first.height)
+        builtIn = nil
+        store.set("own", forKey: "clip")
+        aspectRatio = customAspect
         // Guess that it was made for around 120 beats per minute.
         beatsPerLoop = min(max(Int((decoded.duration * 2).rounded()), 1), 64)
         generation += 1
@@ -98,12 +120,13 @@ final class Clip: ObservableObject {
         if isWanted { load() }
     }
 
-    func useCat() {
-        removeCopy()
-        ["clipFile", "clipName", "clipAspect"].forEach(store.removeObject)
-        name = nil
+    /// Nil goes back to the user's own clip.
+    func use(_ choice: BuiltInClip?) {
+        guard choice != builtIn, choice != nil || name != nil else { return }
+        builtIn = choice
+        store.set(choice?.rawValue ?? "own", forKey: "clip")
         problem = nil
-        aspectRatio = Self.catAspectRatio
+        aspectRatio = choice?.aspectRatio ?? customAspect
         frames = []
         loadedHeight = 0
         generation += 1
@@ -126,10 +149,16 @@ final class Clip: ObservableObject {
         isWanted = true
         guard frames.isEmpty || loadedHeight < wantedHeight, !isLoading else { return }
         isLoading = true
-        let started = generation, file = isCat ? nil : customFile, height = wantedHeight
+        let started = generation, builtIn = builtIn, file = customFile, height = wantedHeight
         Task.detached(priority: .userInitiated) {
             let loaded: [CGImage]
-            if let file { loaded = await Self.decode(file, height: height)?.frames ?? [] } else { loaded = Self.catFrames(height: height) }
+            if let builtIn {
+                loaded = Self.frames(of: builtIn, height: height)
+            } else if let file {
+                loaded = await Self.decode(file, height: height)?.frames ?? []
+            } else {
+                loaded = []
+            }
             await MainActor.run {
                 self.isLoading = false
                 guard self.isWanted else { return }
@@ -150,7 +179,7 @@ final class Clip: ObservableObject {
     func frame(atBeat beat: Double) -> CGImage? {
         guard !frames.isEmpty else { return nil }
         guard isCat else {
-            let loop = beat / Double(beatsPerLoop)
+            let loop = beat / (builtIn?.beats ?? Double(beatsPerLoop)) + (builtIn?.firstBeat ?? 0) / Double(frames.count)
             return frames[min(Int((loop - loop.rounded(.down)) * Double(frames.count)), frames.count - 1)]
         }
         let count = Double(Self.catBeats.count - 1)
@@ -162,14 +191,14 @@ final class Clip: ObservableObject {
         return frames[frame <= 162 ? frame : 325 - frame]
     }
 
-    private static func catFrames(height: Int) -> [CGImage] {
-        guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Cat") else { return [] }
+    private static func frames(of clip: BuiltInClip, height: Int) -> [CGImage] {
+        guard let folder = Bundle.main.resourceURL?.appendingPathComponent(clip.folder) else { return [] }
         let options = [kCGImageSourceShouldCache: false] as CFDictionary
-        let frames = (0..<163).compactMap { index in autoreleasepool {
-            let url = folder.appendingPathComponent(String(format: "cat_%03d.webp", index))
+        let frames = (0..<clip.frameCount).compactMap { index in autoreleasepool {
+            let url = folder.appendingPathComponent(String(format: "%03d.webp", index))
             return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, options) }.flatMap { fitted($0, height) }
         } }
-        return frames.count == 163 ? frames : []
+        return frames.count == clip.frameCount ? frames : []
     }
 
     /// Redraws a frame at the size it is needed, in the display's own format.

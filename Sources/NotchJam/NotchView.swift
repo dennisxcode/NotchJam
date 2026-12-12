@@ -99,7 +99,7 @@ struct NotchView: View {
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
         .animation(motion, value: preferences.contents)
-        .animation(motion, value: clip.name)
+        .animation(motion, value: clip.aspectRatio)
         .animation(reduceMotion ? .smooth(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15), value: model.showsCat)
         .animation(.smooth(duration: 0.3), value: model.artwork)
         .ignoresSafeArea()
@@ -247,7 +247,7 @@ struct NotchView: View {
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: isMirrored ? -1 : 1)
             .opacity(catIsOut ? 1 : 0)
-            .accessibilityLabel(clip.isCat ? "Dancing cat" : "Dancing clip")
+            .accessibilityLabel(clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
     }
 
     private var gear: some View {
