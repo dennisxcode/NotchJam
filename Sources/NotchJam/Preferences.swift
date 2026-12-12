@@ -1,0 +1,42 @@
+import Foundation
+
+enum BeatSpeed: Double, CaseIterable, Identifiable {
+    case half = 0.5, normal = 1, double = 2
+    var id: Double { rawValue }
+    var label: String {
+        switch self {
+        case .half: "½×"
+        case .normal: "1×"
+        case .double: "2×"
+        }
+    }
+}
+
+final class Preferences: ObservableObject {
+    private let store = UserDefaults.standard
+
+    /// Height of the cat in points.
+    @Published var catSize: Double { didSet { store.set(catSize, forKey: "catSize") } }
+    /// Milliseconds. Positive values make the cat move later.
+    @Published var timingOffset: Double { didSet { store.set(timingOffset, forKey: "timingOffset") } }
+    /// Seconds the still cat stays after the music stops.
+    @Published var hideDelay: Double { didSet { store.set(hideDelay, forKey: "hideDelay") } }
+    /// Corrections for the current song. They start over with the next one.
+    @Published var speed = BeatSpeed.normal
+    @Published var flipsBeat = false
+
+    static let catSizes = 44.0...120.0
+    static let offsets = -300.0...300.0
+    static let hideDelays = 1.0...30.0
+
+    init() {
+        let store = UserDefaults.standard
+        store.register(defaults: ["catSize": 72.0, "timingOffset": 0.0, "hideDelay": 5.0])
+        func value(_ key: String, _ range: ClosedRange<Double>) -> Double {
+            min(max(store.double(forKey: key), range.lowerBound), range.upperBound)
+        }
+        catSize = value("catSize", Self.catSizes)
+        timingOffset = value("timingOffset", Self.offsets)
+        hideDelay = value("hideDelay", Self.hideDelays)
+    }
+}
