@@ -25,6 +25,11 @@ private struct SettingsView: View {
 
     var body: some View {
         Form {
+            Section("Notch") {
+                Picker("When a new song starts, expand", selection: $preferences.announcement) {
+                    ForEach(AnnouncementStyle.allCases) { Text($0.label).tag($0) }
+                }
+            }
             Section("Cat") {
                 Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
                 LabeledContent("Hide after music stops") {

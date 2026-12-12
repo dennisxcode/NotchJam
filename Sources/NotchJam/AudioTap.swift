@@ -31,6 +31,7 @@ final class AudioTap {
     private var latency = 0.0
     private var lastClock: BeatClock?
     private var lastBPM = 0.0
+    private var lastProgress = 0.0
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     var snapshot: AudioSnapshot { shared.withLock { $0 } }
@@ -63,7 +64,10 @@ final class AudioTap {
     func stopAndWait() { stop(); queue.sync {} }
 
     /// The song changed: find its beat from scratch.
-    func startNewSong() { queue.async { [self] in analyzer?.reset() } }
+    func startNewSong() {
+        shared.withLock { $0.isLocked = false }
+        queue.async { [self] in analyzer?.reset() }
+    }
 
     // MARK: - Setup
 
@@ -178,6 +182,11 @@ final class AudioTap {
         let next = AudioSnapshot(clock: lastClock, isLocked: analyzer.tracker.isLocked, levels: analyzer.levels,
                                  hasHeardSound: analyzer.hasHeardSound, updated: Self.now())
         shared.withLock { $0 = next }
+        if !next.isLocked, next.updated - lastProgress > 5 {
+            lastProgress = next.updated
+            let loudest = next.levels.max() ?? 0
+            log.info("Looking for a beat: heard sound \(next.hasHeardSound), level \(loudest, format: .fixed(precision: 2)), confidence \(analyzer.tracker.confidence, format: .fixed(precision: 2)), regularity \(analyzer.tracker.regularity, format: .fixed(precision: 2))")
+        }
         if next.isLocked, let bpm = next.clock?.bpm, abs(bpm / max(lastBPM, 1) - 1) > 0.02 {
             lastBPM = bpm
             log.info("Beat found: \(bpm, format: .fixed(precision: 1)) BPM, confidence \(analyzer.tracker.confidence, format: .fixed(precision: 1))")

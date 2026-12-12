@@ -54,7 +54,7 @@ enum AudioProcesses {
             if id == bundleID || id.hasPrefix(bundleID + ".") { return true }
             // Web pages in Safari, Mail and others all play through processes
             // with this one name. Keep those that belong to the app.
-            guard bundleID == BrowserPlayer.Browser.safari.rawValue, id == "com.apple.WebKit.GPU",
+            guard id == "com.apple.WebKit.GPU",
                   let pid: pid_t = CoreAudio.value($0, kAudioProcessPropertyPID) else { return false }
             return owner(of: pid) == bundleID
         }

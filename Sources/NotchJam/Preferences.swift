@@ -12,6 +12,13 @@ enum BeatSpeed: Double, CaseIterable, Identifiable {
     }
 }
 
+/// How the notch grows when a new song starts.
+enum AnnouncementStyle: String, CaseIterable, Identifiable {
+    case sideways, down
+    var id: String { rawValue }
+    var label: String { self == .sideways ? "Sideways" : "Downwards" }
+}
+
 final class Preferences: ObservableObject {
     private let store = UserDefaults.standard
 
@@ -21,6 +28,7 @@ final class Preferences: ObservableObject {
     @Published var timingOffset: Double { didSet { store.set(timingOffset, forKey: "timingOffset") } }
     /// Seconds the still cat stays after the music stops.
     @Published var hideDelay: Double { didSet { store.set(hideDelay, forKey: "hideDelay") } }
+    @Published var announcement: AnnouncementStyle { didSet { store.set(announcement.rawValue, forKey: "announcement") } }
     /// Corrections for the current song. They start over with the next one.
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
@@ -38,5 +46,6 @@ final class Preferences: ObservableObject {
         catSize = value("catSize", Self.catSizes)
         timingOffset = value("timingOffset", Self.offsets)
         hideDelay = value("hideDelay", Self.hideDelays)
+        announcement = store.string(forKey: "announcement").flatMap(AnnouncementStyle.init) ?? .sideways
     }
 }

@@ -31,7 +31,7 @@ final class NotchModel: ObservableObject {
     @Published var notch = NotchSize()
     @Published var track: Track?
     @Published var isPlaying = false
-    /// The cat has taken over from the soundwave.
+    /// The cat has taken over from the soundwave, because its beat is known.
     @Published var showsCat = false
     @Published var artwork: NSImage?
     @Published var colors: [NSColor] = [.white]
@@ -44,13 +44,28 @@ final class NotchModel: ObservableObject {
     static let announcedWidth: CGFloat = 360
     static let announcedBody: CGFloat = 64
 
+    static let sidewaysFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
+    /// Room beside the sideways text for the cover or the soundwave.
+    static let sidewaysInset: CGFloat = 42
+
+    /// Wide enough for the title and artist, within reason. Both sides match,
+    /// so that the notch stays centered on the camera.
+    private var sidewaysWing: CGFloat {
+        let widths = [track?.title ?? "", track?.artist ?? ""].map {
+            ceil(($0 as NSString).size(withAttributes: [.font: Self.sidewaysFont]).width)
+        }
+        return min(max(Self.wing, (widths.max() ?? 0) + Self.sidewaysInset + 12), 190)
+    }
+
     /// Size of the black shape.
-    func size(for stage: NotchStage, catSize: CGFloat) -> CGSize {
+    func size(for stage: NotchStage, preferences: Preferences) -> CGSize {
         switch stage {
         case .hidden: CGSize(width: notch.width, height: notch.height)
         case .slim: CGSize(width: notch.width + Self.wing * 2, height: notch.height)
+        case .announcing where preferences.announcement == .sideways:
+            CGSize(width: notch.width + sidewaysWing * 2, height: notch.height)
         case .announcing: CGSize(width: max(Self.announcedWidth, notch.width + Self.wing * 2), height: notch.height + Self.announcedBody)
-        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, catSize + 4))
+        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4))
         }
     }
 }

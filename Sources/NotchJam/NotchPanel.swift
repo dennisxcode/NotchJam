@@ -4,7 +4,7 @@ import SwiftUI
 /// A see-through window over the top middle of the screen. Its size never
 /// changes; only the shape drawn inside it does.
 final class NotchPanel: NSPanel {
-    static let size = NSSize(width: 480, height: 220)
+    static let size = NSSize(width: 640, height: 220)
 
     init(content: some View) {
         super.init(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.borderless, .nonactivatingPanel],

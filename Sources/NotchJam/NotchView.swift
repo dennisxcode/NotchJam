@@ -42,14 +42,17 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var stage: NotchStage { model.stage }
-    private var size: CGSize { model.size(for: stage, catSize: preferences.catSize) }
+    private var size: CGSize { model.size(for: stage, preferences: preferences) }
     private var catSize: CGSize {
         let height = stage == .open ? preferences.catSize : model.notch.height
         return CGSize(width: height * CatClip.aspectRatio, height: height)
     }
-    private var catIsOut: Bool { stage == .open || (stage == .slim && model.showsCat) }
-    private var waveIsOut: Bool { stage == .announcing || (stage == .slim && !model.showsCat) }
-    private var isDetailed: Bool { stage == .announcing || stage == .open }
+    /// Until the beat is found the soundwave stands in, so that the cat is
+    /// never seen frozen while music plays.
+    private var catIsOut: Bool { (stage == .open && (model.showsCat || !model.isPlaying)) || (stage == .slim && model.showsCat) }
+    private var waveIsOut: Bool { stage != .hidden && !catIsOut }
+    private var isSideways: Bool { stage == .announcing && preferences.announcement == .sideways }
+    private var isDetailed: Bool { stage == .open || (stage == .announcing && !isSideways) }
 
     private var shape: NotchShape {
         // While hidden it sits just inside the real notch, out of sight.
@@ -66,8 +69,9 @@ struct NotchView: View {
                 shape.fill(.black)
                 artwork.position(artworkCenter(middle))
                 titles.position(x: middle - size.width / 2 + 18 + artworkSide + 12 + titleWidth / 2, y: bodyCenter)
+                sidewaysTitles(middle)
                 Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: waveIsOut)
-                    .frame(width: stage == .announcing ? 30 : 22, height: stage == .announcing ? 24 : 16)
+                    .frame(width: isDetailed ? 30 : 22, height: isDetailed ? 24 : 16)
                     .opacity(waveIsOut ? 1 : 0)
                     .position(waveCenter(middle))
                 cat.position(catCenter(middle))
@@ -93,22 +97,22 @@ struct NotchView: View {
     private var artworkSide: CGFloat {
         switch stage {
         case .open: 70
-        case .announcing: 50
-        case .slim: model.notch.height - 13
+        case .announcing where !isSideways: 50
+        case .slim, .announcing: model.notch.height - 13
         case .hidden: 14
         }
     }
 
     private func artworkCenter(_ middle: CGFloat) -> CGPoint {
         if isDetailed { return CGPoint(x: middle - size.width / 2 + 18 + artworkSide / 2, y: bodyCenter) }
-        let inset = stage == .slim ? NotchModel.wing / 2 + 1 : -20
-        return CGPoint(x: middle - model.notch.width / 2 - inset, y: model.notch.height / 2)
+        let x = stage == .hidden ? middle - model.notch.width / 2 + 20 : middle - size.width / 2 + 22
+        return CGPoint(x: x, y: model.notch.height / 2)
     }
 
     private func waveCenter(_ middle: CGFloat) -> CGPoint {
         if isDetailed { return CGPoint(x: middle + size.width / 2 - 34, y: bodyCenter) }
-        let inset = stage == .slim ? NotchModel.wing / 2 + 1 : -20
-        return CGPoint(x: middle + model.notch.width / 2 + inset, y: model.notch.height / 2)
+        let x = stage == .hidden ? middle + model.notch.width / 2 - 20 : middle + size.width / 2 - 22
+        return CGPoint(x: x, y: model.notch.height / 2)
     }
 
     private func catCenter(_ middle: CGFloat) -> CGPoint {
@@ -164,6 +168,26 @@ struct NotchView: View {
         .opacity(isDetailed ? 1 : 0)
         // Gone before the notch closes over it, back once there is room.
         .animation(isDetailed ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: isDetailed)
+    }
+
+    /// Title left of the camera, artist right of it.
+    private func sidewaysTitles(_ middle: CGFloat) -> some View {
+        let wing = (size.width - model.notch.width) / 2
+        let width = max(0, wing - NotchModel.sidewaysInset - 8)
+        let center = model.notch.width / 2 + 8 + width / 2
+        return Group {
+            Text(model.track?.title ?? "").foregroundStyle(.white)
+                .frame(width: width, alignment: .leading)
+                .position(x: middle - center, y: model.notch.height / 2)
+            Text(model.track?.artist ?? "").foregroundStyle(.white.opacity(0.65))
+                .frame(width: width, alignment: .trailing)
+                .position(x: middle + center, y: model.notch.height / 2)
+        }
+        .font(Font(NotchModel.sidewaysFont))
+        .lineLimit(1)
+        .contentTransition(.identity)
+        .opacity(isSideways ? 1 : 0)
+        .animation(isSideways ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: isSideways)
     }
 
     private var cat: some View {

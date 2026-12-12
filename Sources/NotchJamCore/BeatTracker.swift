@@ -21,8 +21,10 @@ public final class BeatTracker {
     private var pendingCount = 0
 
     private static let minimumHistory = 3.0
-    private static let lockConfidence = 1.7
-    private static let lockRegularity = 0.2
+    /// A clear beat is believed quickly. A faint one, as in soft songs, has
+    /// to stay the same for a few seconds. Noise never reaches either.
+    private static let clear = (confidence: 1.7, regularity: 0.2)
+    private static let faint = (confidence: 1.4, regularity: 0.1)
     /// How much each multiple of a beat counts towards a tempo. Halves and
     /// quarters rule out dotted rhythms, which repeat at 3/4 of a beat and
     /// would otherwise look like a tempo a third faster.
@@ -73,7 +75,7 @@ public final class BeatTracker {
         guard let estimate = estimate() else { confidence = 0; return }
         confidence = estimate.confidence
         regularity = estimate.regularity
-        guard estimate.confidence >= Self.lockConfidence, estimate.regularity >= Self.lockRegularity else { pendingCount = 0; return }
+        guard estimate.confidence >= Self.faint.confidence, estimate.regularity >= Self.faint.regularity else { pendingCount = 0; return }
 
         if isLocked, let clock, abs(estimate.period / clock.period - 1) < 0.05 {
             pendingCount = 0
@@ -87,19 +89,20 @@ public final class BeatTracker {
         }
         pendingPeriod = estimate.period
         // A new song locks quickly. Leaving a tempo that was working takes longer.
-        if pendingCount >= estimatesNeeded(for: estimate.period) {
+        if pendingCount >= estimatesNeeded(for: estimate) {
             steer(to: estimate, gain: 1)
             isLocked = true
             pendingCount = 0
         }
     }
 
-    private func estimatesNeeded(for period: Double) -> Int {
-        guard isLocked, let clock else { return 2 }
+    private func estimatesNeeded(for estimate: Estimate) -> Int {
+        let isClear = estimate.confidence >= Self.clear.confidence && estimate.regularity >= Self.clear.regularity
+        guard isLocked, let clock else { return isClear ? 2 : 6 }
         // Half and double tempo both fit most songs, and going back and forth
         // looks worse than staying with either.
-        let octaves = abs(log2(period / clock.period))
-        return abs(octaves - 1) < 0.07 ? 30 : 6
+        let octaves = abs(log2(estimate.period / clock.period))
+        return abs(octaves - 1) < 0.07 ? 30 : (isClear ? 6 : 10)
     }
 
     private func steer(to estimate: Estimate, gain: Double) {
