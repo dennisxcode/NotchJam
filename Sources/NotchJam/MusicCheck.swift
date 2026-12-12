@@ -33,7 +33,11 @@ final class MusicCheck {
                         self.log.info("A music site is playing")
                         isMusic(track.id)
                     case .other: self.log.info("Not a music site")
-                    case .youTube(let id): self.lookUp(id) { if $0 { isMusic(track.id) } }
+                    case .youTube(let id): 
+                        self.lookUp(id) { answer in
+                            if answer == true { isMusic(track.id) }
+                            if answer == nil { self.attempt(number + 1, track, browser, isMusic) }
+                        }
                     case nil:
                         self.log.info("No matching tab yet, attempt \(number + 1)")
                         self.attempt(number + 1, track, browser, isMusic)
@@ -43,16 +47,16 @@ final class MusicCheck {
         }
     }
 
-    /// Asks YouTube for the video's category, without any cookies.
-    private func lookUp(_ id: String, then: @escaping (Bool) -> Void) {
+    /// Asks YouTube for the video's category, without any cookies. Nil when
+    /// there was no answer, for example while offline.
+    private func lookUp(_ id: String, then: @escaping (Bool?) -> Void) {
         if let known = videos[id] { then(known); return }
         guard let url = URL(string: "https://www.youtube.com/watch?v=\(id)&hl=en") else { return }
         session.dataTask(with: url) { [weak self] data, _, _ in
             let answer = data.flatMap { MediaSite.isMusic(page: String(decoding: $0, as: UTF8.self)) }
             DispatchQueue.main.async {
                 self?.log.info("YouTube video is music: \(answer.map(String.init) ?? "unknown", privacy: .public)")
-                guard let answer else { return }
-                self?.videos[id] = answer
+                if let answer { self?.videos[id] = answer }
                 then(answer)
             }
         }.resume()

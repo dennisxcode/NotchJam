@@ -25,7 +25,6 @@ final class Clip: ObservableObject {
     static let beatChoices = 1...64
     private static let mostFrames = 240
     private static let framesPerSecond = 25.0
-    private static let pixels = 360
 
     private static let catAspectRatio = 400.0 / 306.0
     /// Frame at the bottom of each of the cat's 22 bobs, which is where the
@@ -40,6 +39,8 @@ final class Clip: ObservableObject {
     private var frames: [CGImage] = []
     private var isWanted = false
     private var isLoading = false
+    /// Pixels. Frames are kept no larger than they are shown.
+    private var wantedHeight = 180, loadedHeight = 0
 
     init(store: UserDefaults = .standard, folder: URL = .applicationSupportDirectory.appendingPathComponent("NotchJam")) {
         self.store = store
@@ -60,8 +61,9 @@ final class Clip: ObservableObject {
     func choose(_ url: URL) {
         isImporting = true
         problem = nil
+        let height = wantedHeight
         Task.detached(priority: .userInitiated) {
-            let decoded = await Self.decode(url)
+            let decoded = await Self.decode(url, height: height)
             await MainActor.run { self.finishImport(of: url, decoded) }
         }
     }
@@ -91,6 +93,9 @@ final class Clip: ObservableObject {
         beatsPerLoop = min(max(Int((decoded.duration * 2).rounded()), 1), 64)
         generation += 1
         frames = isWanted ? decoded.frames : []
+        // Decodes again in case the size changed meanwhile.
+        loadedHeight = 0
+        if isWanted { load() }
     }
 
     func useCat() {
@@ -100,6 +105,7 @@ final class Clip: ObservableObject {
         problem = nil
         aspectRatio = Self.catAspectRatio
         frames = []
+        loadedHeight = 0
         generation += 1
         if isWanted { load() }
     }
@@ -111,17 +117,25 @@ final class Clip: ObservableObject {
     // MARK: - Frames
 
     /// Decodes the frames in the background, so that nothing stutters.
-    func load() {
+    func load(height: CGFloat) {
+        wantedHeight = max(1, Int(height.rounded(.up)))
+        load()
+    }
+
+    private func load() {
         isWanted = true
-        guard frames.isEmpty, !isLoading else { return }
+        guard frames.isEmpty || loadedHeight < wantedHeight, !isLoading else { return }
         isLoading = true
-        let started = generation, file = isCat ? nil : customFile
+        let started = generation, file = isCat ? nil : customFile, height = wantedHeight
         Task.detached(priority: .userInitiated) {
             let loaded: [CGImage]
-            if let file { loaded = await Self.decode(file)?.frames ?? [] } else { loaded = Self.catFrames() }
+            if let file { loaded = await Self.decode(file, height: height)?.frames ?? [] } else { loaded = Self.catFrames(height: height) }
             await MainActor.run {
                 self.isLoading = false
-                if self.generation != started { if self.isWanted { self.load() } } else if self.isWanted { self.frames = loaded }
+                guard self.isWanted else { return }
+                if self.generation == started { self.frames = loaded; self.loadedHeight = height }
+                // The clip or its size changed meanwhile.
+                if self.generation != started || self.wantedHeight > height { self.load() }
             }
         }
     }
@@ -130,6 +144,7 @@ final class Clip: ObservableObject {
     func unload() {
         isWanted = false
         frames = []
+        loadedHeight = 0
     }
 
     func frame(atBeat beat: Double) -> CGImage? {
@@ -147,37 +162,49 @@ final class Clip: ObservableObject {
         return frames[frame <= 162 ? frame : 325 - frame]
     }
 
-    private static func catFrames() -> [CGImage] {
+    private static func catFrames(height: Int) -> [CGImage] {
         guard let folder = Bundle.main.resourceURL?.appendingPathComponent("Cat") else { return [] }
-        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-        let frames = (0..<163).compactMap { index in
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        let frames = (0..<163).compactMap { index in autoreleasepool {
             let url = folder.appendingPathComponent(String(format: "cat_%03d.webp", index))
-            return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, options) }
-        }
+            return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, options) }.flatMap { fitted($0, height) }
+        } }
         return frames.count == 163 ? frames : []
     }
 
+    /// Redraws a frame at the size it is needed, in the display's own format.
+    private static func fitted(_ image: CGImage, _ height: Int) -> CGImage? {
+        let height = min(height, image.height)
+        let width = max(1, Int((Double(image.width) * Double(height) / Double(image.height)).rounded()))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
+    }
+
     /// Evenly spaced frames of a clip, small enough to keep in memory.
-    static func decode(_ url: URL) async -> (frames: [CGImage], duration: Double)? {
-        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true { return decodeImage(url) }
+    static func decode(_ url: URL, height: Int) async -> (frames: [CGImage], duration: Double)? {
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true { return decodeImage(url, height: height) }
         let asset = AVURLAsset(url: url)
         guard let full = try? await asset.load(.duration).seconds, full.isFinite, full > 0 else { return nil }
         let duration = min(full, longest)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: pixels, height: pixels)
+        generator.maximumSize = CGSize(width: height * 4, height: height)
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
         let count = frameCount(duration)
         let times = (0..<count).map { CMTime(seconds: duration * Double($0) / Double(count), preferredTimescale: 600) }
         var frames: [CGImage] = []
         for await result in generator.images(for: times) {
-            if let image = try? result.image { frames.append(image) }
+            if let image = try? result.image, let frame = fitted(image, height) { frames.append(frame) }
         }
         return (frames, duration)
     }
 
-    private static func decodeImage(_ url: URL) -> (frames: [CGImage], duration: Double)? {
+    private static func decodeImage(_ url: URL, height: Int) -> (frames: [CGImage], duration: Double)? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), CGImageSourceGetCount(source) > 1 else { return nil }
         var ends: [Double] = []
         var duration = 0.0
@@ -189,8 +216,7 @@ final class Clip: ObservableObject {
             duration += delay < 0.011 ? 0.1 : delay
             ends.append(duration)
         }
-        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
-                       kCGImageSourceShouldCacheImmediately: true] as [CFString: Any] as CFDictionary
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
         let count = max(frameCount(duration), min(ends.count, mostFrames))
         var frames: [CGImage] = []
         var index = 0, decoded = -1
@@ -198,7 +224,7 @@ final class Clip: ObservableObject {
             let time = duration * Double(step) / Double(count)
             while index < ends.count - 1, ends[index] <= time + 1e-6 { index += 1 }
             if index == decoded, let last = frames.last { frames.append(last); continue }
-            guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, options) else { continue }
+            guard let image = autoreleasepool(invoking: { CGImageSourceCreateImageAtIndex(source, index, options).flatMap { fitted($0, height) } }) else { continue }
             frames.append(image)
             decoded = index
         }

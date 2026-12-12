@@ -24,6 +24,8 @@ class FrameDrivenView: NSView {
         guard isActive, window != nil else { return }
         lastTime = 0
         let link = displayLink(target: self, selector: #selector(tick))
+        // Faster displays would double the work for no visible gain.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -51,6 +53,7 @@ final class CatView: FrameDrivenView {
     private var position = 0.0
     private let fade = CAGradientLayer()
     private var generation = -1
+    private var shown: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -76,6 +79,7 @@ final class CatView: FrameDrivenView {
         if generation != Clip.shared.generation {
             generation = Clip.shared.generation
             layer?.contents = nil
+            shown = nil
             layer?.mask = Clip.shared.isCat ? fade : nil
             layer?.cornerRadius = 0
             needsLayout = true
@@ -95,7 +99,8 @@ final class CatView: FrameDrivenView {
             let rest = position.rounded(.up)
             position = min(rest, position + elapsed * 1.6)
         }
-        if position != before || layer?.contents == nil, let frame = Clip.shared.frame(atBeat: position) {
+        if position != before || shown == nil, let frame = Clip.shared.frame(atBeat: position), frame !== shown {
+            shown = frame
             layer?.contents = frame
         }
     }

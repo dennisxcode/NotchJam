@@ -19,6 +19,8 @@ public final class BeatTracker {
     private var framesSinceEstimate = 0
     private var pendingPeriod: Double?
     private var pendingCount = 0
+    /// Estimates that confirmed the current tempo.
+    private var agreements = 0
 
     private static let minimumHistory = 3.0
     /// A clear beat is believed quickly. A faint one, as in soft songs, has
@@ -45,6 +47,7 @@ public final class BeatTracker {
         framesSinceEstimate = 0
         pendingPeriod = nil
         pendingCount = 0
+        agreements = 0
         isLocked = false
         confidence = 0
     }
@@ -79,6 +82,7 @@ public final class BeatTracker {
 
         if isLocked, let clock, abs(estimate.period / clock.period - 1) < 0.05 {
             pendingCount = 0
+            agreements += 1
             steer(to: estimate, gain: 0.5)
             return
         }
@@ -93,6 +97,7 @@ public final class BeatTracker {
             steer(to: estimate, gain: 1)
             isLocked = true
             pendingCount = 0
+            agreements = 0
         }
     }
 
@@ -102,7 +107,8 @@ public final class BeatTracker {
         // Half and double tempo both fit most songs, and going back and forth
         // looks worse than staying with either.
         let octaves = abs(log2(estimate.period / clock.period))
-        return abs(octaves - 1) < 0.07 ? 30 : (isClear ? 6 : 10)
+        // The longer a tempo has held, the less a break or fill may upset it.
+        return abs(octaves - 1) < 0.07 ? 30 : (isClear ? 6 : 10) + min(agreements / 2, 20)
     }
 
     private func steer(to estimate: Estimate, gain: Double) {

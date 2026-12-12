@@ -24,6 +24,7 @@ final class SystemPlayer {
     private var input: Pipe?
     private var buffer = Data()
     private var restarts = 0
+    private var startedAt = Date.distantPast
     private var states: [MediaApp: (track: Track, isPlaying: Bool)] = [:]
     /// The one player macOS tells about, if it is one of ours.
     private var front: MediaApp?
@@ -46,6 +47,7 @@ final class SystemPlayer {
         }
         process.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.helperEnded() } }
         do { try process.run() } catch { return }
+        startedAt = .now
         self.process = process
         self.input = input
     }
@@ -87,6 +89,7 @@ final class SystemPlayer {
         front = nil
         buffer.removeAll()
         states.keys.forEach(stopped)
+        if startedAt.timeIntervalSinceNow < -600 { restarts = 0 }
         guard restarts < 3 else { return }
         restarts += 1
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.start() }
@@ -102,7 +105,7 @@ final class SystemPlayer {
     }
 
     private func handle(_ report: Report) {
-        if let data = report.artwork.flatMap({ Data(base64Encoded: $0) }), let image = NSImage(data: data) {
+        if let data = report.artwork.flatMap({ Data(base64Encoded: $0) }), let image = ArtworkColors.cover(from: data) {
             artwork = (report.artworkID, image)
         }
         pending?.cancel()

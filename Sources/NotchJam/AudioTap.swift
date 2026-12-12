@@ -163,7 +163,8 @@ final class AudioTap {
     /// without sound, or unable to start, and macOS does not always say so.
     private func checkHealth() {
         guard let bundleID else { return }
-        let current = AudioProcesses.matching(bundleID)
+        // The list is kept up to date while the capture is open.
+        let current = processes.isEmpty ? AudioProcesses.matching(bundleID) : processes
         if device != kAudioObjectUnknown, let analyzer,
            let rate: Double = CoreAudio.value(device, kAudioDevicePropertyNominalSampleRate), rate > 0, rate != analyzer.sampleRate {
             reopen("the sample rate changed")

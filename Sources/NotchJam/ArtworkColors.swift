@@ -1,6 +1,16 @@
 import AppKit
+import ImageIO
 
 enum ArtworkColors {
+    /// A cover no larger than the notch ever shows it.
+    static func cover(from data: Data) -> NSImage? {
+        let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 320,
+                       kCGImageSourceShouldCacheImmediately: true] as [CFString: Any] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return NSImage(data: data) }
+        return NSImage(cgImage: image, size: .zero)
+    }
+
     /// The two most present colors of a cover, bright enough to read on black.
     static func pick(from image: NSImage) -> [NSColor] {
         let side = 32

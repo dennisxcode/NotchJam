@@ -19,6 +19,7 @@ final class SpotifyPlayer {
 
     private let queue = DispatchQueue(label: "NotchJam.Spotify", qos: .userInitiated)
     private var artworkTrack: String?
+    private let session = URLSession(configuration: .ephemeral)
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty }
@@ -79,6 +80,21 @@ final class SpotifyPlayer {
     private func loadArtwork(for id: String) {
         guard artworkTrack != id else { return }
         artworkTrack = id
+        loadArtwork(for: id, attempt: 1)
+    }
+
+    /// Spotify's script can lag behind the announcement of a new song.
+    private func retryArtwork(for id: String, after attempt: Int) {
+        guard attempt < 4 else {
+            DispatchQueue.main.async { if self.artworkTrack == id { self.artworkTrack = nil } }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt)) { [weak self] in
+            if self?.artworkTrack == id { self?.loadArtwork(for: id, attempt: attempt + 1) }
+        }
+    }
+
+    private func loadArtwork(for id: String, attempt: Int) {
         queue.async { [weak self] in
             // Spotify's script only describes the current track, so check that
             // it has not moved on since the announcement.
@@ -86,14 +102,14 @@ final class SpotifyPlayer {
                   let address = SpotifyScripting.track("aUrl")?.stringValue,
                   SpotifyScripting.track("ID  ")?.stringValue == id,
                   let url = URL(string: address), url.scheme == "https" else {
-                DispatchQueue.main.async { if self?.artworkTrack == id { self?.artworkTrack = nil } }
+                self?.retryArtwork(for: id, after: attempt)
                 return
             }
-            URLSession.shared.dataTask(with: url) { data, _, _ in
-                let image = data.flatMap(NSImage.init(data:))
+            self?.session.dataTask(with: url) { data, _, _ in
+                let image = data.flatMap(ArtworkColors.cover)
                 DispatchQueue.main.async {
                     guard let self, self.artworkTrack == id else { return }
-                    if let image { self.onArtwork?(image, id) } else { self.artworkTrack = nil }
+                    if let image { self.onArtwork?(image, id) } else { self.retryArtwork(for: id, after: attempt) }
                 }
             }.resume()
         }

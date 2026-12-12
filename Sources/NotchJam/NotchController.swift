@@ -30,6 +30,8 @@ final class NotchController {
     private var rest: DispatchWorkItem?
     private var hearingCheck: Timer?
     private var silentChecks = 0
+    private var hoverCheck: Timer?
+    private var isAsleep = false
     /// The cat and cover are out, playing or waiting to slide away.
     private var isPresent = false
 
@@ -48,6 +50,11 @@ final class NotchController {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.findScreen()
         }
+        // Nobody is watching while the display is off.
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.isAsleep = asleep; self?.listen() }
+        }
         // Moving the pointer is the only thing watched, which needs no permission.
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.pointerMoved() }) { monitors.append(monitor) }
@@ -60,6 +67,11 @@ final class NotchController {
         others.onControlChange = { [weak self] in self?.updateControls() }
         others.isEnabled = { [weak self] in self?.preferences.apps.contains($0) ?? false }
         others.start()
+        // A bigger cat needs sharper frames.
+        preferences.objectWillChange.debounce(for: 0.4, scheduler: DispatchQueue.main).sink { [weak self] in
+            guard let self, self.model.stage != .hidden else { return }
+            self.loadClip()
+        }.store(in: &changes)
         preferences.$staysOpen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.settle() }.store(in: &changes)
         preferences.$apps.receive(on: DispatchQueue.main).sink { [weak self] in self?.chosenAppsChanged($0) }.store(in: &changes)
     }
@@ -73,12 +85,14 @@ final class NotchController {
 
     func showSettings() {
         if settings == nil { settings = SettingsWindow(preferences: preferences, model: model, audio: audio) }
+        settings?.onClose = { [weak self] in self?.settings = nil }
         settings?.show()
     }
 
     // MARK: - Screen
 
     private func findScreen() {
+        defer { listen() }
         // Built-in display only. With a laptop's lid closed there is nowhere
         // to be, while a desktop Mac uses its main screen.
         screen = NSScreen.screens.first {
@@ -86,7 +100,8 @@ final class NotchController {
             return CGDisplayIsBuiltin(id) != 0
         } ?? (Self.isLaptop ? nil : NSScreen.screens.first)
         guard let screen else { panel.orderOut(nil); return }
-        model.notch = NotchSize(screen: screen)
+        let notch = NotchSize(screen: screen)
+        if notch != model.notch { model.notch = notch }
         panel.place(on: screen)
         panel.orderFrontRegardless()
     }
@@ -164,8 +179,8 @@ final class NotchController {
             model.colors = [.white]
             model.isMusic = false
             if let track { checkForMusic(track, from: source) }
-            preferences.speed = .normal
-            preferences.flipsBeat = false
+            if preferences.speed != .normal { preferences.speed = .normal }
+            if preferences.flipsBeat { preferences.flipsBeat = false }
             audio.startNewSong()
         }
         if let track { model.track = track }
@@ -176,8 +191,7 @@ final class NotchController {
         hide?.cancel()
         if isPlaying {
             rest?.cancel()
-            audio.start(bundleID: source.rawValue)
-            watchHearing(true)
+            listen()
             // Announce new songs, and songs resumed after the cat had left.
             if isNewSong || (started && !isPresent) { announce() }
             isPresent = true
@@ -193,6 +207,22 @@ final class NotchController {
             DispatchQueue.main.asyncAfter(deadline: .now() + preferences.hideDelay, execute: work)
         }
         settle()
+    }
+
+    /// Listens only while something plays and the notch can be seen.
+    private func listen() {
+        let canBeSeen = screen != nil && !isAsleep
+        if model.isPlaying, canBeSeen, let current = follower.current {
+            audio.start(bundleID: current.rawValue)
+            watchHearing(true)
+        } else {
+            watchHearing(false)
+            if !canBeSeen { audio.stop() }
+        }
+    }
+
+    private func loadClip() {
+        Clip.shared.load(height: model.catHeight(preferences) * (screen?.backingScaleFactor ?? 2))
     }
 
     private func announce() {
@@ -211,16 +241,19 @@ final class NotchController {
             self.model.showsCat = true
             timer.invalidate()
         }
+        catEntrance?.tolerance = 0.1
     }
 
     /// Works out what to show from everything that is going on.
     private func settle() {
         let next: NotchStage = isHovering || (isPresent && preferences.staysOpen) ? .open : (!isPresent ? .hidden : (isAnnouncing ? .announcing : .slim))
         if next != model.stage { model.stage = next }
-        panel.ignoresMouseEvents = next != .open
+        // The window is larger than the notch, so it only takes clicks while
+        // the pointer is on the notch itself.
+        panel.ignoresMouseEvents = next != .open || !isHovering
 
         rest?.cancel()
-        if next != .hidden { Clip.shared.load() }
+        if next != .hidden { loadClip() }
         if !isPresent, next == .hidden {
             // Once everything has slid away, stop listening and free the cat.
             let work = DispatchWorkItem { [weak self] in
@@ -240,17 +273,23 @@ final class NotchController {
         guard on else { return }
         hearingCheck = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             guard let self else { return }
+            self.silentChecks += 1
             if self.audio.snapshot.hasHeardSound {
-                self.model.cannotHear = false
-                self.silentChecks = 0
-            } else {
-                self.silentChecks += 1
-                if self.silentChecks >= 6 { self.model.cannotHear = true }
+                if self.model.cannotHear { self.model.cannotHear = false }
+                self.watchHearing(false)
+            } else if self.silentChecks == 6 {
+                self.model.cannotHear = true
             }
         }
     }
 
     // MARK: - Pointer
+
+    /// Moves over the open notch's own window are not always reported.
+    private func watchForLeaving(_ on: Bool) {
+        hoverCheck?.invalidate()
+        hoverCheck = on ? Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { [weak self] _ in self?.pointerMoved() } : nil
+    }
 
     private func pointerMoved() {
         guard let screen else { return }
@@ -265,6 +304,7 @@ final class NotchController {
             guard let self else { return }
             self.hoverChange = nil
             self.isHovering = inside
+            self.watchForLeaving(inside)
             self.settle()
         }
         hoverChange = work

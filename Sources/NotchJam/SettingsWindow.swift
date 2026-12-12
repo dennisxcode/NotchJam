@@ -5,6 +5,8 @@ import SwiftUI
 
 final class SettingsWindow {
     private let window: NSWindow
+    private var closing: NSObjectProtocol?
+    var onClose: (() -> Void)?
 
     init(preferences: Preferences, model: NotchModel, audio: AudioTap) {
         window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences, model: model, audio: audio)))
@@ -12,7 +14,13 @@ final class SettingsWindow {
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         window.center()
+        closing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+            // Let the window finish closing before it is freed.
+            DispatchQueue.main.async { self?.onClose?() }
+        }
     }
+
+    deinit { closing.map(NotificationCenter.default.removeObserver) }
 
     func show() {
         NSApp.activate(ignoringOtherApps: true)

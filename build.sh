@@ -9,6 +9,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$(swift build -c release --show-bin-path)/NotchJam" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 cp -R Resources/Cat "$app/Contents/Resources/"
 cp Helper/now-playing.pl "$app/Contents/Resources/"
 # perl runs as arm64e on Apple silicon, so the helper needs that slice too.
