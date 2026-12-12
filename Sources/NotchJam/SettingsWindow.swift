@@ -84,7 +84,14 @@ private struct GeneralPage: View {
             Section {
                 Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
                 if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
-                Button("Quit NotchJam") { NSApp.terminate(nil) }
+                HStack {
+                    Button("Check for Updates…") {
+                        NSWorkspace.shared.open(URL(string: "https://github.com/dennisxcode/NotchJam/releases/latest")!)
+                    }
+                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Quit NotchJam") { NSApp.terminate(nil) }
+                }
             }
         }
         .onAppear { opensAtLogin = SMAppService.mainApp.status == .enabled }
@@ -125,6 +132,10 @@ private struct NotchPage: View {
                 LabeledContent("Hide after music stops") {
                     Stepper("\(Int(preferences.hideDelay)) s", value: $preferences.hideDelay, in: Preferences.hideDelays, step: 1)
                 }
+                Picker("When it isn't music", selection: $preferences.otherMedia) {
+                    ForEach(OtherMedia.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Hide in fullscreen", isOn: $preferences.hidesInFullscreen)
             }
         }
     }
@@ -154,6 +165,11 @@ private struct ClipPage: View {
             Section {
                 Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
             }
+            Section {
+                Toggle("Dance when unsure", isOn: $preferences.dancesWhenUnsure)
+            } footer: {
+                Note("For when NotchJam can't tell whether a browser is playing music. It may then dance to other videos too.")
+            }
         }
     }
 
@@ -172,13 +188,17 @@ private struct BeatPage: View {
 
     var body: some View {
         Form {
-            Section("This song") {
+            Section {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in LabeledContent("Tempo", value: tempo) }
                 Picker("Speed", selection: $preferences.speed) {
                     ForEach(BeatSpeed.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 Toggle("Nod on the offbeat", isOn: $preferences.flipsBeat)
+            } header: {
+                Text("This song")
+            } footer: {
+                Note("Remembered for the next time this song plays.")
             }
             Section {
                 LabeledContent("Timing") {
@@ -189,7 +209,7 @@ private struct BeatPage: View {
                     }
                 }
             } footer: {
-                Note("If the nods come too early on Bluetooth headphones, move Timing to the right.")
+                Note("For \(preferences.outputName). Every output has its own timing. If the nods come too early, move it to the right.")
             }
         }
     }

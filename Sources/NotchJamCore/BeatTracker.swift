@@ -103,7 +103,7 @@ public final class BeatTracker {
 
     private func estimatesNeeded(for estimate: Estimate) -> Int {
         let isClear = estimate.confidence >= Self.clear.confidence && estimate.regularity >= Self.clear.regularity
-        guard isLocked, let clock else { return isClear ? 2 : 6 }
+        guard isLocked, let clock else { return isClear ? 2 : 8 }
         // Half and double tempo both fit most songs, and going back and forth
         // looks worse than staying with either.
         let octaves = abs(log2(estimate.period / clock.period))

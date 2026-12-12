@@ -85,19 +85,19 @@ func findsTempoAndBeat(bpm: Double, syncopated: Bool) throws {
     let quiet = AudioAnalyzer(sampleRate: Song.rate)
     run([Float](repeating: 0, count: 480_000), analyzer: quiet)
     #expect(!quiet.tracker.isLocked && !quiet.hasHeardSound)
-    // Random noise can look like a faint beat for a moment, but rarely.
-    var locks = 0
+    // About 1 in 200 stretches of noise looks like a faint beat, so use the
+    // same noise every time.
+    var random = SeededRandom(state: 1)
     for _ in 0..<12 {
         let noisy = AudioAnalyzer(sampleRate: Song.rate)
         var locked = false, highest = 0.0
-        run((0..<480_000).map { _ in Float.random(in: -0.2...0.2) }, analyzer: noisy) { _ in
+        run((0..<480_000).map { _ in Float.random(in: -0.2...0.2, using: &random) }, analyzer: noisy) { _ in
             locked = locked || noisy.tracker.isLocked
             highest = max(highest, noisy.tracker.regularity)
         }
         print(String(format: "RESULT noise: highest regularity %.2f", highest))
-        if locked { locks += 1 }
+        #expect(!locked)
     }
-    #expect(locks <= 1)
 }
 
 @Test func halfTimeKeepsItsParity() {
@@ -124,4 +124,16 @@ func findsTempoAndBeat(bpm: Double, syncopated: Bool) throws {
     #expect(follower.current == "spotify" && follower.isPlaying)
     follower.update("spotify", isPlaying: false)
     #expect(follower.current == "spotify" && !follower.isPlaying)
+}
+
+/// The same numbers on every run (SplitMix64).
+private struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
 }

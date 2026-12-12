@@ -40,6 +40,7 @@ struct NotchView: View {
     @ObservedObject var clip = Clip.shared
     let audio: AudioTap
     let send: (PlayerCommand) -> Void
+    let openPlayer: () -> Void
     let openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -79,7 +80,11 @@ struct NotchView: View {
             ZStack(alignment: .topLeading) {
                 // Without a real notch there is nothing to see while hidden.
                 shape.fill(.black).opacity(stage == .hidden && !model.notch.isReal ? 0 : 1)
-                artwork.position(artworkCenter(middle))
+                Button(action: openPlayer) { artwork }.buttonStyle(.plain)
+                    .allowsHitTesting(stage == .open && !isCatOnly && model.track != nil)
+                    .accessibilityLabel("Open player")
+                    .accessibilityHidden(stage != .open || isCatOnly || model.track == nil)
+                    .position(artworkCenter(middle))
                 titles.position(x: middle - size.width / 2 + titleInset + titleWidth / 2, y: bodyCenter)
                 sidewaysTitles(middle)
                 Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: waveIsOut)
@@ -169,7 +174,6 @@ struct NotchView: View {
         .frame(width: artworkSide, height: artworkSide)
         .clipShape(RoundedRectangle(cornerRadius: artworkSide * 0.22, style: .continuous))
         .opacity(stage == .hidden || isCatOnly || (stage == .open && model.track == nil) ? 0 : 1)
-        .accessibilityHidden(true)
     }
 
     private var titles: some View {

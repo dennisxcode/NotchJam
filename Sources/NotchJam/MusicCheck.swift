@@ -14,13 +14,16 @@ final class MusicCheck {
     /// Tab titles lag behind the video, so keep trying for a little while.
     private static let delays = [0.0, 1.5, 4, 10]
 
-    /// Calls back on the main queue, and only if the answer is yes.
-    func check(_ track: Track, in browser: MediaApp, isMusic: @escaping (_ trackID: String) -> Void) {
+    typealias Answer = (_ trackID: String, _ isMusic: Bool?) -> Void
+
+    /// Calls back on the main queue. Nil means unsure so far; a real answer
+    /// may still follow.
+    func check(_ track: Track, in browser: MediaApp, answer: @escaping Answer) {
         wanted = track.id
-        attempt(0, track, browser, isMusic)
+        attempt(0, track, browser, answer)
     }
 
-    private func attempt(_ number: Int, _ track: Track, _ browser: MediaApp, _ isMusic: @escaping (String) -> Void) {
+    private func attempt(_ number: Int, _ track: Track, _ browser: MediaApp, _ answer: @escaping Answer) {
         guard number < Self.delays.count else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.delays[number]) { [weak self] in
             guard let self, self.wanted == track.id else { return }
@@ -31,16 +34,20 @@ final class MusicCheck {
                     switch site {
                     case .music:
                         self.log.info("A music site is playing")
-                        isMusic(track.id)
-                    case .other: self.log.info("Not a music site")
+                        answer(track.id, true)
+                    case .other:
+                        self.log.info("Not a music site")
+                        answer(track.id, false)
                     case .youTube(let id): 
-                        self.lookUp(id) { answer in
-                            if answer == true { isMusic(track.id) }
-                            if answer == nil { self.attempt(number + 1, track, browser, isMusic) }
+                        self.lookUp(id) { isMusic in
+                            answer(track.id, isMusic)
+                            if isMusic == nil { self.attempt(number + 1, track, browser, answer) }
                         }
                     case nil:
                         self.log.info("No matching tab yet, attempt \(number + 1)")
-                        self.attempt(number + 1, track, browser, isMusic)
+                        // The first try is often just too early.
+                        if number > 0 { answer(track.id, nil) }
+                        self.attempt(number + 1, track, browser, answer)
                     }
                 }
             }

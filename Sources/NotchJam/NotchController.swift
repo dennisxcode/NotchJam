@@ -18,6 +18,8 @@ final class NotchController {
     private var artwork: [MediaApp: (trackID: String, image: NSImage)] = [:]
     private var panel: NotchPanel!
     private var settings: SettingsWindow?
+    private var welcome: WelcomeWindow?
+    private let output = OutputWatcher()
 
     private var screen: NSScreen?
     private var monitors: [Any] = []
@@ -32,6 +34,11 @@ final class NotchController {
     private var silentChecks = 0
     private var hoverCheck: Timer?
     private var isAsleep = false
+    private var isFullscreen = false
+    /// The music check could not tell.
+    private var isUnsure = false
+    /// Corrections are being filled in, not made by the user.
+    private var isRecalling = false
     /// The cat and cover are out, playing or waiting to slide away.
     private var isPresent = false
 
@@ -45,6 +52,7 @@ final class NotchController {
     func start() {
         panel = NotchPanel(content: NotchView(model: model, preferences: preferences, audio: audio,
                                               send: { [weak self] in self?.send($0) },
+                                              openPlayer: { [weak self] in self?.openPlayer() },
                                               openSettings: { [weak self] in self?.showSettings() }))
         findScreen()
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -55,6 +63,7 @@ final class NotchController {
         for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
             workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.isAsleep = asleep; self?.listen() }
         }
+        workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in self?.updateVisibility() }
         // Moving the pointer is the only thing watched, which needs no permission.
         let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.pointerMoved() }) { monitors.append(monitor) }
@@ -66,6 +75,23 @@ final class NotchController {
         others.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: $2) }
         others.onControlChange = { [weak self] in self?.updateControls() }
         others.isEnabled = { [weak self] in self?.preferences.apps.contains($0) ?? false }
+        output.onChange = { [weak self] in self?.preferences.useOutput($0, name: $1) }
+        output.start()
+
+        if UserDefaults.standard.bool(forKey: "welcomed") {
+            follow()
+        } else {
+            welcome = WelcomeWindow(hasNotch: model.notch.isReal) { [weak self] in
+                UserDefaults.standard.set(true, forKey: "welcomed")
+                self?.welcome = nil
+                self?.follow()
+            }
+            welcome?.show()
+        }
+    }
+
+    /// Starts looking for players, which is when macOS asks for permission.
+    private func follow() {
         others.start()
         // A bigger cat needs sharper frames.
         preferences.objectWillChange.debounce(for: 0.4, scheduler: DispatchQueue.main).sink { [weak self] in
@@ -73,6 +99,15 @@ final class NotchController {
             self.loadClip()
         }.store(in: &changes)
         preferences.$staysOpen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.settle() }.store(in: &changes)
+        preferences.$otherMedia.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updatePresence(isNewSong: false) }.store(in: &changes)
+        preferences.$hidesInFullscreen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateVisibility() }.store(in: &changes)
+        preferences.$dancesWhenUnsure.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] in
+            guard let self, self.isUnsure else { return }
+            self.model.isMusic = $0
+            self.updatePresence(isNewSong: false)
+        }.store(in: &changes)
+        preferences.$speed.dropFirst().sink { [weak self] in self?.remember(speed: $0, flipsBeat: nil) }.store(in: &changes)
+        preferences.$flipsBeat.dropFirst().sink { [weak self] in self?.remember(speed: nil, flipsBeat: $0) }.store(in: &changes)
         preferences.$apps.receive(on: DispatchQueue.main).sink { [weak self] in self?.chosenAppsChanged($0) }.store(in: &changes)
     }
 
@@ -84,6 +119,7 @@ final class NotchController {
     }
 
     func showSettings() {
+        if let welcome { welcome.show(); return }
         if settings == nil { settings = SettingsWindow(preferences: preferences, model: model, audio: audio) }
         settings?.onClose = { [weak self] in self?.settings = nil }
         settings?.show()
@@ -92,18 +128,25 @@ final class NotchController {
     // MARK: - Screen
 
     private func findScreen() {
-        defer { listen() }
         // Built-in display only. With a laptop's lid closed there is nowhere
         // to be, while a desktop Mac uses its main screen.
         screen = NSScreen.screens.first {
             guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
             return CGDisplayIsBuiltin(id) != 0
         } ?? (Self.isLaptop ? nil : NSScreen.screens.first)
-        guard let screen else { panel.orderOut(nil); return }
+        defer { updateVisibility() }
+        guard let screen else { return }
         let notch = NotchSize(screen: screen)
         if notch != model.notch { model.notch = notch }
         panel.place(on: screen)
-        panel.orderFrontRegardless()
+    }
+
+    private var canBeSeen: Bool { screen != nil && !(isFullscreen && preferences.hidesInFullscreen) }
+
+    private func updateVisibility() {
+        isFullscreen = screen.map(Fullscreen.isOn) ?? false
+        if canBeSeen { panel.orderFrontRegardless() } else { panel.orderOut(nil) }
+        listen()
     }
 
     /// Only laptops have a lid to report on.
@@ -149,15 +192,22 @@ final class NotchController {
             model.isMusic = !track.id.hasPrefix("spotify:episode:") && !track.id.hasPrefix("spotify:ad:")
             return
         }
-        musicCheck.check(track, in: source) { [weak self] id in
+        musicCheck.check(track, in: source) { [weak self] id, isMusic in
             guard let self, self.model.track?.id == id else { return }
-            self.model.isMusic = true
+            self.isUnsure = isMusic == nil
+            self.model.isMusic = isMusic ?? self.preferences.dancesWhenUnsure
+            self.updatePresence(isNewSong: false)
         }
     }
 
     private func send(_ command: PlayerCommand) {
         guard let current = follower.current else { return }
         if current == .spotify { spotify.send(command) } else { others.send(command, to: current) }
+    }
+
+    private func openPlayer() {
+        guard let location = follower.current?.location else { return }
+        NSWorkspace.shared.openApplication(at: location, configuration: .init())
     }
 
     private func updateControls() {
@@ -173,51 +223,86 @@ final class NotchController {
 
     private func show(_ track: Track?, from source: MediaApp, isPlaying: Bool) {
         let isNewSong = track != nil && track?.id != model.track?.id
-        let started = isPlaying && !model.isPlaying
         if isNewSong {
             model.artwork = nil
             model.colors = [.white]
             model.isMusic = false
+            isUnsure = false
             if let track { checkForMusic(track, from: source) }
-            if preferences.speed != .normal { preferences.speed = .normal }
-            if preferences.flipsBeat { preferences.flipsBeat = false }
             audio.startNewSong()
         }
         if let track { model.track = track }
+        if isNewSong { recall(speed: .normal) }
         showArtwork()
         updateControls()
         model.isPlaying = isPlaying
 
+        updatePresence(isNewSong: isNewSong)
+    }
+
+    /// Brings the notch out for what is playing, or puts it away.
+    private func updatePresence(isNewSong: Bool) {
         hide?.cancel()
-        if isPlaying {
+        if isWanted {
             rest?.cancel()
             listen()
             // Announce new songs, and songs resumed after the cat had left.
-            if isNewSong || (started && !isPresent) { announce() }
+            if isNewSong || !isPresent { announce() }
             isPresent = true
         } else if isPresent {
             watchHearing(false)
             let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.isPresent = false
-                self.settle()
-                if track == nil { self.model.track = nil; self.model.artwork = nil }
+                self?.isPresent = false
+                self?.settle()
+                self?.forgetClosedPlayer()
             }
             hide = work
             DispatchQueue.main.asyncAfter(deadline: .now() + preferences.hideDelay, execute: work)
+        } else {
+            forgetClosedPlayer()
         }
         settle()
     }
 
+    /// Playing, and something the user wants to see.
+    private var isWanted: Bool { model.isPlaying && (model.isMusic || preferences.otherMedia == .wave) }
+
+    private func forgetClosedPlayer() {
+        guard follower.current.flatMap({ tracks[$0] }) == nil, model.track != nil else { return }
+        model.track = nil
+        model.artwork = nil
+    }
+
+    // MARK: - Corrections
+
+    /// Goes back to what the user chose for this song before.
+    private func recall(speed: BeatSpeed) {
+        let flips = model.track.flatMap { preferences.songs[$0.id] }?.flipsBeat ?? false
+        isRecalling = true
+        if preferences.speed != speed { preferences.speed = speed }
+        if preferences.flipsBeat != flips { preferences.flipsBeat = flips }
+        isRecalling = false
+    }
+
+    private func remember(speed: BeatSpeed?, flipsBeat: Bool?) {
+        guard !isRecalling, let song = model.track?.id else { return }
+        let speed = speed ?? preferences.speed, flips = flipsBeat ?? preferences.flipsBeat
+        let snapshot = audio.snapshot
+        var tempo = preferences.songs[song]?.tempo
+        // Without a beat there is no tempo to correct yet.
+        if snapshot.isLocked, let bpm = snapshot.clock?.bpm { tempo = speed == .normal ? nil : bpm * speed.rawValue }
+        preferences.remember(tempo == nil && !flips ? nil : SongCorrection(tempo: tempo, flipsBeat: flips), for: song)
+    }
+
     /// Listens only while something plays and the notch can be seen.
     private func listen() {
-        let canBeSeen = screen != nil && !isAsleep
-        if model.isPlaying, canBeSeen, let current = follower.current {
+        let isWatched = canBeSeen && !isAsleep
+        if isWanted, isWatched, let current = follower.current {
             audio.start(bundleID: current.rawValue)
             watchHearing(true)
         } else {
             watchHearing(false)
-            if !canBeSeen { audio.stop() }
+            if !isWatched { audio.stop() }
         }
     }
 
@@ -238,6 +323,10 @@ final class NotchController {
         catEntrance = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] timer in
             guard let self, self.isPresent else { timer.invalidate(); return }
             guard Date.now >= earliest, self.model.isMusic, self.audio.snapshot.isLocked else { return }
+            if let song = self.model.track?.id, let correction = self.preferences.songs[song], correction.tempo != nil,
+               let bpm = self.audio.snapshot.clock?.bpm {
+                self.recall(speed: BeatSpeed(rawValue: correction.speed(for: bpm, among: BeatSpeed.allCases.map(\.rawValue))) ?? .normal)
+            }
             self.model.showsCat = true
             timer.invalidate()
         }
@@ -292,7 +381,7 @@ final class NotchController {
     }
 
     private func pointerMoved() {
-        guard let screen else { return }
+        guard let screen, canBeSeen else { return }
         let size = model.size(for: model.stage == .open ? .open : (isPresent ? .slim : .hidden), preferences: preferences)
         let margin: CGFloat = model.stage == .open ? 10 : 0
         let zone = NSRect(x: screen.frame.midX - size.width / 2 - margin, y: screen.frame.maxY - size.height - margin,
