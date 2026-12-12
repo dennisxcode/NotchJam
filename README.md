@@ -1,8 +1,12 @@
+<img src="docs/icon.png" width="128" alt="NotchJam's icon: a cat looking out from under a notch">
+
 # NotchJam
 
 A cat in your Mac's notch that nods to the beat of whatever you're playing.
 
-![The notch when a song starts, with the soundwave, with the cat, and open](docs/stages.png)
+<img src="docs/demo.webp" width="640" alt="The notch widens to show Bad Habit by Steve Lacy, shrinks to the cover and a soundwave, and a cat starts nodding. Under the pointer it opens, with the song, controls and a larger cat.">
+
+<sub>Made from NotchJam's own interface, with a simulated soundwave. Song and cover: "Bad Habit" by Steve Lacy, who has no connection to NotchJam.</sub>
 
 Inspired by [Cat Jam Synced](https://github.com/BlafKing/spicetify-cat-jam-synced) for Spicetify. NotchJam is a Mac app that listens to the sound itself, so it isn't tied to one player.
 
@@ -96,4 +100,4 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 
 The code is under the [MIT license](LICENSE). The notch's design was inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils), without using its code.
 
-The cat clip is **not** covered by that license. It's a well-known meme, taken from Cat Jam Synced, and I don't know who owns it. If it's yours and you want it removed, please open an issue.
+The cat clip, which the icon also uses, is **not** covered by that license, and neither is the album cover in the demo. The clip is a well-known meme, taken from Cat Jam Synced, and I don't know who owns it. If it's yours and you want it removed, please open an issue.
