@@ -4,9 +4,7 @@
 
 A cat in your Mac's notch that nods to the beat of whatever you're playing.
 
-<img src="docs/demo.webp" width="640" alt="The notch widens to show Bad Habit by Steve Lacy, shrinks to the cover and a soundwave, and a cat starts nodding. Under the pointer it opens, with the song, controls and a larger cat.">
-
-<sub>Made from NotchJam's own interface, with a simulated soundwave. Song and cover: "Bad Habit" by Steve Lacy, who has no connection to NotchJam.</sub>
+<img src="docs/demos/main.webp" width="640" alt="The notch widens to show Last Christmas by Wham!, shrinks to the cover and a soundwave, and a cat starts nodding. Under the pointer it opens, with the song, controls and a larger cat.">
 
 Inspired by [Cat Jam Synced](https://github.com/BlafKing/spicetify-cat-jam-synced) for Spicetify. NotchJam is a Mac app that listens to the sound itself, so it isn't tied to one player.
 
@@ -14,12 +12,33 @@ Inspired by [Cat Jam Synced](https://github.com/BlafKing/spicetify-cat-jam-synce
 
 - **New song:** the notch widens to show the cover, title and artist.
 - **While it plays:** the cover sits on the left and a soundwave in the cover's colors on the right. Once the beat is found, the cat takes the soundwave's place.
-- **Hover:** the notch opens, with playback controls and a gear for the settings. Click the cover to go to the player.
+- **Hover:** the notch opens, with playback controls and a gear for the settings.
 - **Music stops:** everything slides away.
 
-It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Edge can be turned on in the settings, but are less tested. Videos that aren't music get a soundwave and no cat, or nothing at all if you prefer. NotchJam can also hide in fullscreen.
+It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Edge can be turned on in the settings, but are less tested.
 
-You can swap the cat for your own GIF, MP4 or MOV.
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="Blinding Lights is paused, resumed and skipped to Levitating from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
+<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A purple blob dances in place of the cat to Take On Me."><br><b>Your own clip</b><br>Swap the cat for any GIF, MP4 or MOV. It loops to the beat too.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/demos/speed.webp" alt="The cat nods to Bad Habit at half, normal and double speed."><br><b>Half or double speed</b><br>For songs that feel slower or faster than they are. Remembered for each song.</td>
+<td width="50%" valign="top"><img src="docs/demos/catonly.webp" alt="The open notch shows only a large cat, nodding to Billie Jean."><br><b>Just the cat</b><br>Choose what the open notch shows: the cat, the song, or the controls too.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/demos/down.webp" alt="The notch grows downwards to announce Get Lucky, then shrinks."><br><b>Two ways to announce a song</b><br>Sideways, as above, or downwards.</td>
+<td width="50%" valign="top"><img src="docs/demos/video.webp" alt="A pancake tutorial shows its thumbnail and a soundwave, but no cat."><br><b>No cat without music</b><br>Other videos get a soundwave, or nothing at all if you prefer.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Dreams and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
+<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the cat</li><li>Which apps to listen to</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Open at login</li></ul></td>
+</tr>
+</table>
+
+<sub>The demos are made from NotchJam's own interface, with simulated sound. Songs and covers belong to their artists and labels, who have no connection to NotchJam.</sub>
 
 ## Install
 
@@ -100,4 +119,4 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 
 The code is under the [MIT license](LICENSE). The notch's design was inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils), without using its code.
 
-The cat clip, which the icon also uses, is **not** covered by that license, and neither is the album cover in the demo. The clip is a well-known meme, taken from Cat Jam Synced, and I don't know who owns it. If it's yours and you want it removed, please open an issue.
+The cat clip, which the icon also uses, is **not** covered by that license, and neither are the album covers in the demos. The clip is a well-known meme, taken from Cat Jam Synced, and I don't know who owns it. If it's yours and you want it removed, please open an issue.
