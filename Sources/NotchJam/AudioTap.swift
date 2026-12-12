@@ -32,6 +32,8 @@ final class AudioTap {
     private var lastClock: BeatClock?
     private var lastBPM = 0.0
     private var lastProgress = 0.0
+    private var watchdog = CaptureWatchdog()
+    private var checks: DispatchSourceTimer?
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     var snapshot: AudioSnapshot { shared.withLock { $0 } }
@@ -51,6 +53,8 @@ final class AudioTap {
     func stop() {
         queue.async { [self] in
             bundleID = nil
+            checks?.cancel()
+            checks = nil
             close()
             for (address, block) in listeners {
                 var address = address
@@ -73,6 +77,7 @@ final class AudioTap {
 
     private func open() {
         guard let bundleID else { return }
+        watchdog.opened(at: Self.now())
         processes = AudioProcesses.matching(bundleID)
         // The app has not used audio yet. The process list listener tries again.
         guard !processes.isEmpty else { return }
@@ -85,7 +90,10 @@ final class AudioTap {
 
         let output: AudioObjectID = CoreAudio.value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice) ?? 0
         guard let outputUID = CoreAudio.string(output, kAudioDevicePropertyDeviceUID),
-              let format: AudioStreamBasicDescription = CoreAudio.value(tap, kAudioTapPropertyFormat), format.mSampleRate > 0 else { return close() }
+              let format: AudioStreamBasicDescription = CoreAudio.value(tap, kAudioTapPropertyFormat), format.mSampleRate > 0 else {
+            log.error("The output is not ready")
+            return close()
+        }
         let settings: [String: Any] = [
             kAudioAggregateDeviceNameKey: "NotchJam",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -104,7 +112,7 @@ final class AudioTap {
         let rate: Double = CoreAudio.value(device, kAudioDevicePropertyNominalSampleRate) ?? format.mSampleRate
         analyzer = AudioAnalyzer(sampleRate: rate)
         latency = CoreAudio.outputLatency(of: output)
-        log.info("Listening to \(bundleID, privacy: .public) at \(rate) Hz, output latency \(self.latency * 1000) ms")
+        log.notice("Listening to \(bundleID, privacy: .public) at \(rate) Hz, output latency \(self.latency * 1000) ms")
 
         guard check(AudioDeviceCreateIOProcIDWithBlock(&procedure, device, queue, { [weak self] _, input, time, _, _ in
             self?.receive(input, time: time)
@@ -130,6 +138,11 @@ final class AudioTap {
 
     private func watchForChanges() {
         guard listeners.isEmpty else { return }
+        let checks = DispatchSource.makeTimerSource(queue: queue)
+        checks.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        checks.setEventHandler { [weak self] in self?.checkHealth() }
+        checks.resume()
+        self.checks = checks
         func watch(_ selector: AudioObjectPropertySelector, _ changed: @escaping () -> Void) {
             var address = CoreAudio.address(selector)
             let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
@@ -138,16 +151,30 @@ final class AudioTap {
             }
         }
         // Headphones plugged in, or another output chosen.
-        watch(kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in self?.reopen() }
+        watch(kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in self?.reopen("the output changed") }
         // The player started or moved its sound to another process.
         watch(kAudioHardwarePropertyProcessObjectList) { [weak self] in
             guard let self, let bundleID = self.bundleID else { return }
-            if AudioProcesses.matching(bundleID) != self.processes { self.reopen() }
+            if AudioProcesses.matching(bundleID) != self.processes { self.reopen("the player's processes changed") }
         }
     }
 
-    private func reopen() {
+    /// Changing or reconnecting headphones can leave the capture running
+    /// without sound, or unable to start, and macOS does not always say so.
+    private func checkHealth() {
+        guard let bundleID else { return }
+        let current = AudioProcesses.matching(bundleID)
+        if device != kAudioObjectUnknown, let analyzer,
+           let rate: Double = CoreAudio.value(device, kAudioDevicePropertyNominalSampleRate), rate > 0, rate != analyzer.sampleRate {
+            reopen("the sample rate changed")
+        } else if let problem = watchdog.check(at: Self.now(), playerIsRunning: AudioProcesses.isPlaying(current)) {
+            reopen(problem.rawValue)
+        }
+    }
+
+    private func reopen(_ reason: String) {
         guard bundleID != nil else { return }
+        log.notice("Starting again: \(reason, privacy: .public)")
         close()
         open()
     }
@@ -162,6 +189,8 @@ final class AudioTap {
         let channels = max(1, Int(buffer.mNumberChannels))
         let frames = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / channels
         let samples = data.assumingMemoryBound(to: Float.self)
+        let count = frames * channels
+        watchdog.received(at: Self.now(), isSilent: !(0..<count).contains { samples[$0] != 0 })
         let start = time.pointee.mFlags.contains(.hostTimeValid)
             ? Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9 : Self.now()
 

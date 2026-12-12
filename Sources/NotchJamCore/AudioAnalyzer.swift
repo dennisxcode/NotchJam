@@ -18,7 +18,7 @@ public final class AudioAnalyzer {
     /// the window. Measured with BeatCheck, so that beats are not reported late.
     private static let attackPosition = 0.35
 
-    private let sampleRate: Double
+    public let sampleRate: Double
     private let transform: vDSP.FFT<DSPSplitComplex>
     private let window: [Float]
     private var pending: [Float] = []

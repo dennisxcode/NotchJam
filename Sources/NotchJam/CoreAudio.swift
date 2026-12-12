@@ -61,7 +61,11 @@ enum AudioProcesses {
     }
 
     static func isPlaying(_ bundleID: String) -> Bool {
-        matching(bundleID).contains { (CoreAudio.value($0, kAudioProcessPropertyIsRunningOutput) as UInt32?) == 1 }
+        isPlaying(matching(bundleID))
+    }
+
+    static func isPlaying(_ processes: [AudioObjectID]) -> Bool {
+        processes.contains { (CoreAudio.value($0, kAudioProcessPropertyIsRunningOutput) as UInt32?) == 1 }
     }
 
     private typealias ResponsibleProcess = @convention(c) (pid_t) -> pid_t
