@@ -107,3 +107,18 @@ func findsTempoAndBeat(bpm: Double, syncopated: Bool) throws {
         last = beat
     }
 }
+
+@Test func followsOneSourceUntilItStops() {
+    var follower = SourceFollower<String>()
+    follower.update("spotify", isPlaying: true)
+    follower.update("chrome", isPlaying: true)
+    #expect(follower.current == "spotify")
+    follower.update("spotify", isPlaying: false)
+    #expect(follower.current == "chrome" && follower.isPlaying)
+    follower.update("spotify", isPlaying: true)
+    #expect(follower.current == "chrome")
+    follower.update("chrome", isPlaying: false)
+    #expect(follower.current == "spotify" && follower.isPlaying)
+    follower.update("spotify", isPlaying: false)
+    #expect(follower.current == "spotify" && !follower.isPlaying)
+}

@@ -53,7 +53,7 @@ private struct SettingsView: View {
             }
             if model.cannotHear {
                 Section("Permission") {
-                    Text("NotchJam can't hear Spotify. Turn it on under System Audio Recording Only, then open NotchJam again. If Spotify is muted, turn it up.")
+                    Text("NotchJam can't hear the music. Turn it on under System Audio Recording Only, then open NotchJam again. If the player is muted, turn it up.")
                     Button("Open Privacy Settings") {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
                     }

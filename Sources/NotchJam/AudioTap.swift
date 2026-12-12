@@ -69,7 +69,7 @@ final class AudioTap {
 
     private func open() {
         guard let bundleID else { return }
-        processes = Self.processes(matching: bundleID)
+        processes = AudioProcesses.matching(bundleID)
         // The app has not used audio yet. The process list listener tries again.
         guard !processes.isEmpty else { return }
 
@@ -79,9 +79,9 @@ final class AudioTap {
         description.muteBehavior = .unmuted
         guard check(AudioHardwareCreateProcessTap(description, &tap), "create tap") else { return close() }
 
-        let output: AudioObjectID = Self.value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice) ?? 0
-        guard let outputUID = Self.string(output, kAudioDevicePropertyDeviceUID),
-              let format: AudioStreamBasicDescription = Self.value(tap, kAudioTapPropertyFormat), format.mSampleRate > 0 else { return close() }
+        let output: AudioObjectID = CoreAudio.value(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice) ?? 0
+        guard let outputUID = CoreAudio.string(output, kAudioDevicePropertyDeviceUID),
+              let format: AudioStreamBasicDescription = CoreAudio.value(tap, kAudioTapPropertyFormat), format.mSampleRate > 0 else { return close() }
         let settings: [String: Any] = [
             kAudioAggregateDeviceNameKey: "NotchJam",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -97,9 +97,9 @@ final class AudioTap {
         ]
         guard check(AudioHardwareCreateAggregateDevice(settings as CFDictionary, &device), "create device") else { return close() }
 
-        let rate: Double = Self.value(device, kAudioDevicePropertyNominalSampleRate) ?? format.mSampleRate
+        let rate: Double = CoreAudio.value(device, kAudioDevicePropertyNominalSampleRate) ?? format.mSampleRate
         analyzer = AudioAnalyzer(sampleRate: rate)
-        latency = Self.outputLatency(of: output)
+        latency = CoreAudio.outputLatency(of: output)
         log.info("Listening to \(bundleID, privacy: .public) at \(rate) Hz, output latency \(self.latency * 1000) ms")
 
         guard check(AudioDeviceCreateIOProcIDWithBlock(&procedure, device, queue, { [weak self] _, input, time, _, _ in
@@ -127,7 +127,7 @@ final class AudioTap {
     private func watchForChanges() {
         guard listeners.isEmpty else { return }
         func watch(_ selector: AudioObjectPropertySelector, _ changed: @escaping () -> Void) {
-            var address = Self.address(selector)
+            var address = CoreAudio.address(selector)
             let block: AudioObjectPropertyListenerBlock = { _, _ in changed() }
             if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, block) == noErr {
                 listeners.append((address, block))
@@ -138,7 +138,7 @@ final class AudioTap {
         // The player started or moved its sound to another process.
         watch(kAudioHardwarePropertyProcessObjectList) { [weak self] in
             guard let self, let bundleID = self.bundleID else { return }
-            if Self.processes(matching: bundleID) != self.processes { self.reopen() }
+            if AudioProcesses.matching(bundleID) != self.processes { self.reopen() }
         }
     }
 
@@ -187,56 +187,5 @@ final class AudioTap {
     private func check(_ status: OSStatus, _ step: String) -> Bool {
         if status != noErr { log.error("Could not \(step, privacy: .public): \(status)") }
         return status == noErr
-    }
-
-    // MARK: - Core Audio properties
-
-    private static func address(_ selector: AudioObjectPropertySelector,
-                                _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    }
-
-    private static func value<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                 _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> T? {
-        var address = address(selector, scope)
-        var size = UInt32(MemoryLayout<T>.size)
-        let pointer = UnsafeMutablePointer<T>.allocate(capacity: 1)
-        defer { pointer.deallocate() }
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, pointer) == noErr ? pointer.pointee : nil
-    }
-
-    private static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
-        let text: Unmanaged<CFString>? = value(object, selector) ?? nil
-        return text?.takeRetainedValue() as String?
-    }
-
-    private static func objects(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-                                _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> [AudioObjectID] {
-        var address = address(selector, scope)
-        var size: UInt32 = 0
-        guard AudioObjectGetPropertyDataSize(object, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var list = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &list) == noErr ? list : []
-    }
-
-    /// The app and its helpers, such as "com.spotify.client.helper".
-    private static func processes(matching bundleID: String) -> [AudioObjectID] {
-        objects(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyProcessObjectList).filter {
-            guard let id = string($0, kAudioProcessPropertyBundleID) else { return false }
-            return id == bundleID || id.hasPrefix(bundleID + ".")
-        }
-    }
-
-    /// How long sound takes to leave the speakers or headphones.
-    private static func outputLatency(of device: AudioObjectID) -> Double {
-        let scope = kAudioObjectPropertyScopeOutput
-        var frames: UInt32 = value(device, kAudioDevicePropertyLatency, scope) ?? 0
-        frames += value(device, kAudioDevicePropertySafetyOffset, scope) ?? 0
-        frames += value(device, kAudioDevicePropertyBufferFrameSize, scope) ?? 0
-        if let stream = objects(device, kAudioDevicePropertyStreams, scope).first {
-            frames += value(stream, kAudioStreamPropertyLatency) ?? 0
-        }
-        let rate: Double = value(device, kAudioDevicePropertyNominalSampleRate) ?? 48_000
-        return rate > 0 ? min(Double(frames) / rate, 1) : 0
     }
 }

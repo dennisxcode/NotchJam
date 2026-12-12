@@ -1,12 +1,18 @@
 import AppKit
+import NotchJamCore
 import SwiftUI
 
-/// Connects the player, the audio and the pointer to what the notch shows.
+/// Connects the players, the audio and the pointer to what the notch shows.
 final class NotchController {
     private let model = NotchModel()
     private let preferences = Preferences()
     private let audio = AudioTap()
-    private let player = SpotifyPlayer()
+    private let spotify = SpotifyPlayer()
+    private let browsers = BrowserPlayer()
+    /// Keyed by the app's bundle identifier.
+    private var follower = SourceFollower<String>()
+    private var tracks: [String: Track] = [:]
+    private var artwork: [String: (trackID: String, image: NSImage)] = [:]
     private var panel: NotchPanel!
     private var settings: SettingsWindow?
 
@@ -42,17 +48,17 @@ final class NotchController {
         if let monitor = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in self?.pointerMoved() }) { monitors.append(monitor) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] event in self?.pointerMoved(); return event }) { monitors.append(monitor) }
 
-        player.onChange = { [weak self] in self?.playerChanged($0, isPlaying: $1) }
-        player.onArtwork = { [weak self] image, id in
-            guard let self, self.model.track?.id == id else { return }
-            self.model.artwork = image
-            self.model.colors = ArtworkColors.pick(from: image)
-        }
-        player.start()
+        spotify.onChange = { [weak self] in self?.sourceChanged(SpotifyPlayer.bundleID, $0, isPlaying: $1) }
+        spotify.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: SpotifyPlayer.bundleID) }
+        spotify.start()
+        browsers.onChange = { [weak self] in self?.sourceChanged($0.rawValue, $1, isPlaying: $2) }
+        browsers.onArtwork = { [weak self] in self?.artworkArrived($0, trackID: $1, from: "browser") }
+        browsers.start()
     }
 
     func stop() {
-        player.stop()
+        spotify.stop()
+        browsers.stop()
         monitors.forEach(NSEvent.removeMonitor)
         audio.stopAndWait()
     }
@@ -78,7 +84,28 @@ final class NotchController {
 
     // MARK: - Player
 
-    private func playerChanged(_ track: Track?, isPlaying: Bool) {
+    private func sourceChanged(_ source: String, _ track: Track?, isPlaying: Bool) {
+        tracks[source] = track
+        let before = follower.current
+        follower.update(source, isPlaying: isPlaying && track != nil)
+        // News from a player that is not being followed can wait its turn.
+        guard let current = follower.current, source == current || before != current else { return }
+        show(tracks[current], from: current, isPlaying: follower.isPlaying)
+    }
+
+    /// Players keep one cover each, for when the notch comes back to them.
+    private func artworkArrived(_ image: NSImage, trackID: String, from player: String) {
+        artwork[player] = (trackID, image)
+        showArtwork()
+    }
+
+    private func showArtwork() {
+        guard let image = artwork.values.first(where: { $0.trackID == model.track?.id })?.image, image !== model.artwork else { return }
+        model.artwork = image
+        model.colors = ArtworkColors.pick(from: image)
+    }
+
+    private func show(_ track: Track?, from source: String, isPlaying: Bool) {
         let isNewSong = track != nil && track?.id != model.track?.id
         let started = isPlaying && !model.isPlaying
         if isNewSong {
@@ -89,12 +116,13 @@ final class NotchController {
             audio.startNewSong()
         }
         if let track { model.track = track }
+        showArtwork()
         model.isPlaying = isPlaying
 
         hide?.cancel()
         if isPlaying {
             rest?.cancel()
-            audio.start(bundleID: SpotifyPlayer.bundleID)
+            audio.start(bundleID: source)
             watchHearing(true)
             // Announce new songs, and songs resumed after the cat had left.
             if isNewSong || (started && !isPresent) { announce() }

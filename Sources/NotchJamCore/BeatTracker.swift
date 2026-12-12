@@ -87,11 +87,19 @@ public final class BeatTracker {
         }
         pendingPeriod = estimate.period
         // A new song locks quickly. Leaving a tempo that was working takes longer.
-        if pendingCount >= (isLocked ? 5 : 2) {
+        if pendingCount >= estimatesNeeded(for: estimate.period) {
             steer(to: estimate, gain: 1)
             isLocked = true
             pendingCount = 0
         }
+    }
+
+    private func estimatesNeeded(for period: Double) -> Int {
+        guard isLocked, let clock else { return 2 }
+        // Half and double tempo both fit most songs, and going back and forth
+        // looks worse than staying with either.
+        let octaves = abs(log2(period / clock.period))
+        return abs(octaves - 1) < 0.07 ? 30 : 6
     }
 
     private func steer(to estimate: Estimate, gain: Double) {

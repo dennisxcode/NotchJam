@@ -149,7 +149,7 @@ struct NotchView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let track = model.track {
                 Text(track.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65))
+                if !track.artist.isEmpty { Text(track.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)) }
             } else {
                 Text("Nothing playing").font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.65))
             }
