@@ -1,41 +1,26 @@
 import SwiftUI
 
-/// The notch, plus an optional pocket hanging from its middle. Both flow out
-/// of the edge above them with small inverted corners.
+/// A notch that flows out of the top of the screen with small inverted corners.
 struct NotchShape: Shape {
     var width: CGFloat
     var height: CGFloat
-    /// Size of the inverted corners along the top of the screen.
+    /// Size of the inverted corners.
     var flare: CGFloat
     var radius: CGFloat
-    var pocketWidth: CGFloat
-    var pocketHeight: CGFloat
 
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>> {
-        get { .init(.init(width, height), .init(.init(flare, radius), .init(pocketWidth, pocketHeight))) }
+    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(width, height), .init(flare, radius)) }
         set {
             width = newValue.first.first; height = newValue.first.second
-            flare = newValue.second.first.first; radius = newValue.second.first.second
-            pocketWidth = newValue.second.second.first; pocketHeight = newValue.second.second.second
+            flare = newValue.second.first; radius = newValue.second.second
         }
     }
 
     func path(in rect: CGRect) -> Path {
+        let left = rect.midX - width / 2, right = rect.midX + width / 2
+        let top = rect.minY, bottom = rect.minY + height
+        let flare = max(0, flare), radius = max(0, min(radius, height - flare, width / 2))
         var path = Path()
-        Self.add(to: &path, middle: rect.midX, top: rect.minY, width: width, height: height, flare: max(0, flare), radius: radius)
-        let pocket = max(0, pocketHeight)
-        if pocket > 0.5 {
-            let flare = min(8, pocket / 2)
-            Self.add(to: &path, middle: rect.midX, top: rect.minY + height, width: pocketWidth, height: pocket,
-                     flare: flare, radius: min(18, pocket / 2))
-        }
-        return path
-    }
-
-    private static func add(to path: inout Path, middle: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat,
-                            flare: CGFloat, radius: CGFloat) {
-        let left = middle - width / 2, right = middle + width / 2, bottom = top + height
-        let radius = max(0, min(radius, height - flare, width / 2))
         path.move(to: CGPoint(x: left - flare, y: top))
         path.addQuadCurve(to: CGPoint(x: left, y: top + flare), control: CGPoint(x: left, y: top))
         path.addLine(to: CGPoint(x: left, y: bottom - radius))
@@ -45,6 +30,7 @@ struct NotchShape: Shape {
         path.addLine(to: CGPoint(x: right, y: top + flare))
         path.addQuadCurve(to: CGPoint(x: right + flare, y: top), control: CGPoint(x: right, y: top))
         path.closeSubpath()
+        return path
     }
 }
 
@@ -56,19 +42,19 @@ struct NotchView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var stage: NotchStage { model.stage }
-    private var size: CGSize { model.size(for: stage) }
+    private var size: CGSize { model.size(for: stage, catSize: preferences.catSize) }
     private var catSize: CGSize {
-        let height = stage == .open ? NotchModel.openBody - 4 : preferences.catSize
+        let height = stage == .open ? preferences.catSize : model.notch.height
         return CGSize(width: height * CatClip.aspectRatio, height: height)
     }
-    private var pocket: CGFloat { stage == .slim ? preferences.catSize : 0 }
+    private var catIsOut: Bool { stage == .open || (stage == .slim && model.showsCat) }
+    private var waveIsOut: Bool { stage == .announcing || (stage == .slim && !model.showsCat) }
     private var isDetailed: Bool { stage == .announcing || stage == .open }
 
     private var shape: NotchShape {
         // While hidden it sits just inside the real notch, out of sight.
         NotchShape(width: size.width - (stage == .hidden ? 2 : 0), height: size.height - (stage == .hidden ? 1 : 0),
-                   flare: stage == .hidden ? 0 : 6, radius: isDetailed ? 22 : 11,
-                   pocketWidth: preferences.catSize * CatClip.aspectRatio, pocketHeight: pocket)
+                   flare: stage == .hidden ? 0 : 6, radius: isDetailed ? 22 : 11)
     }
 
     var body: some View {
@@ -80,9 +66,9 @@ struct NotchView: View {
                 shape.fill(.black)
                 artwork.position(artworkCenter(middle))
                 titles.position(x: middle - size.width / 2 + 18 + artworkSide + 12 + titleWidth / 2, y: bodyCenter)
-                Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: stage == .slim || stage == .announcing)
+                Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: waveIsOut)
                     .frame(width: stage == .announcing ? 30 : 22, height: stage == .announcing ? 24 : 16)
-                    .opacity(stage == .slim || stage == .announcing ? 1 : 0)
+                    .opacity(waveIsOut ? 1 : 0)
                     .position(waveCenter(middle))
                 cat.position(catCenter(middle))
                 gear.position(x: middle + size.width / 2 - 20, y: model.notch.height / 2)
@@ -91,6 +77,7 @@ struct NotchView: View {
         }
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
+        .animation(reduceMotion ? .smooth(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15), value: model.showsCat)
         .animation(.smooth(duration: 0.3), value: model.artwork)
         .ignoresSafeArea()
     }
@@ -128,14 +115,14 @@ struct NotchView: View {
         switch stage {
         // Mirrored and flush right, so the clip's cropped side meets the edge.
         case .open: CGPoint(x: middle + size.width / 2 - catSize.width / 2, y: size.height - catSize.height / 2)
-        case .slim: CGPoint(x: middle, y: model.notch.height + catSize.height / 2)
-        // Tucked up behind the notch.
-        default: CGPoint(x: middle, y: model.notch.height - catSize.height / 2)
+        // Leaning out from behind the real notch, which hides the cropped side.
+        case .slim where model.showsCat: CGPoint(x: middle + model.notch.width / 2 + catSize.width / 2, y: catSize.height / 2)
+        default: CGPoint(x: middle + model.notch.width / 2 - catSize.width / 2, y: catSize.height / 2)
         }
     }
 
     private var titleWidth: CGFloat {
-        let taken = 18 + artworkSide + 12 + (stage == .open ? (NotchModel.openBody - 4) * 0.98 : 62)
+        let taken = 18 + artworkSide + 12 + (stage == .open ? preferences.catSize * 0.98 : 62)
         return max(60, size.width - taken)
     }
 
@@ -180,10 +167,10 @@ struct NotchView: View {
     }
 
     private var cat: some View {
-        Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: stage == .slim || stage == .open)
+        Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut)
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: stage == .open ? -1 : 1)
-            .opacity(stage == .slim || stage == .open ? 1 : 0)
+            .opacity(catIsOut ? 1 : 0)
             .accessibilityLabel("Dancing cat")
     }
 

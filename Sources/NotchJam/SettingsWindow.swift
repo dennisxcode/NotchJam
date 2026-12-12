@@ -26,7 +26,7 @@ private struct SettingsView: View {
     var body: some View {
         Form {
             Section("Cat") {
-                Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size") }
+                Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
                 LabeledContent("Hide after music stops") {
                     Stepper("\(Int(preferences.hideDelay)) s", value: $preferences.hideDelay, in: Preferences.hideDelays, step: 1)
                 }

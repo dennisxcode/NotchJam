@@ -15,6 +15,7 @@ final class NotchController {
     private var isAnnouncing = false
     private var isHovering = false
     private var announceEnd: DispatchWorkItem?
+    private var catEntrance: DispatchWorkItem?
     private var hoverChange: DispatchWorkItem?
     private var hide: DispatchWorkItem?
     private var rest: DispatchWorkItem?
@@ -24,6 +25,9 @@ final class NotchController {
     private var isPresent = false
 
     private static let announcement = 2.2
+    /// How long the soundwave has the slim notch before the cat takes over.
+    /// About as long as it takes to find a song's beat.
+    private static let waveTurn = 4.0
     private static let hoverDelay = 0.15
     private static let leaveDelay = 0.25
 
@@ -115,6 +119,12 @@ final class NotchController {
         let work = DispatchWorkItem { [weak self] in self?.isAnnouncing = false; self?.settle() }
         announceEnd = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.announcement, execute: work)
+
+        model.showsCat = false
+        catEntrance?.cancel()
+        let entrance = DispatchWorkItem { [weak self] in self?.model.showsCat = true }
+        catEntrance = entrance
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.announcement + Self.waveTurn, execute: entrance)
     }
 
     /// Works out what to show from everything that is going on.
@@ -158,7 +168,7 @@ final class NotchController {
 
     private func pointerMoved() {
         guard let screen else { return }
-        let size = model.size(for: model.stage == .open ? .open : (isPresent ? .slim : .hidden))
+        let size = model.size(for: model.stage == .open ? .open : (isPresent ? .slim : .hidden), catSize: preferences.catSize)
         let margin: CGFloat = model.stage == .open ? 10 : 0
         let zone = NSRect(x: screen.frame.midX - size.width / 2 - margin, y: screen.frame.maxY - size.height - margin,
                           width: size.width + margin * 2, height: size.height + margin + 1)

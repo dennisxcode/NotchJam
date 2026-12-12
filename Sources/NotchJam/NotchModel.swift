@@ -6,7 +6,7 @@ enum NotchStage: Equatable {
     case hidden
     /// A new song: artwork, title and artist for a moment.
     case announcing
-    /// Artwork on the left, soundwave on the right, the cat below.
+    /// Artwork on the left, the soundwave or the cat on the right.
     case slim
     /// Under the pointer.
     case open
@@ -31,24 +31,26 @@ final class NotchModel: ObservableObject {
     @Published var notch = NotchSize()
     @Published var track: Track?
     @Published var isPlaying = false
+    /// The cat has taken over from the soundwave.
+    @Published var showsCat = false
     @Published var artwork: NSImage?
     @Published var colors: [NSColor] = [.white]
     /// Music is playing but nothing is heard, most likely for lack of permission.
     @Published var cannotHear = false
 
-    static let wing: CGFloat = 44
+    static let wing: CGFloat = 46
     static let openWidth: CGFloat = 400
-    static let openBody: CGFloat = 92
+    static let smallestOpenBody: CGFloat = 92
     static let announcedWidth: CGFloat = 360
     static let announcedBody: CGFloat = 64
 
-    /// Size of the black shape, without the cat's pocket.
-    func size(for stage: NotchStage) -> CGSize {
+    /// Size of the black shape.
+    func size(for stage: NotchStage, catSize: CGFloat) -> CGSize {
         switch stage {
         case .hidden: CGSize(width: notch.width, height: notch.height)
         case .slim: CGSize(width: notch.width + Self.wing * 2, height: notch.height)
         case .announcing: CGSize(width: max(Self.announcedWidth, notch.width + Self.wing * 2), height: notch.height + Self.announcedBody)
-        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + Self.openBody)
+        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, catSize + 4))
         }
     }
 }

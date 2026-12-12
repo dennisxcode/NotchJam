@@ -15,7 +15,7 @@ enum BeatSpeed: Double, CaseIterable, Identifiable {
 final class Preferences: ObservableObject {
     private let store = UserDefaults.standard
 
-    /// Height of the cat in points.
+    /// Height of the cat in the open notch, in points.
     @Published var catSize: Double { didSet { store.set(catSize, forKey: "catSize") } }
     /// Milliseconds. Positive values make the cat move later.
     @Published var timingOffset: Double { didSet { store.set(timingOffset, forKey: "timingOffset") } }
@@ -25,13 +25,13 @@ final class Preferences: ObservableObject {
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
 
-    static let catSizes = 44.0...120.0
+    static let catSizes = 60.0...130.0
     static let offsets = -300.0...300.0
     static let hideDelays = 1.0...30.0
 
     init() {
         let store = UserDefaults.standard
-        store.register(defaults: ["catSize": 72.0, "timingOffset": 0.0, "hideDelay": 5.0])
+        store.register(defaults: ["catSize": 88.0, "timingOffset": 0.0, "hideDelay": 1.0])
         func value(_ key: String, _ range: ClosedRange<Double>) -> Double {
             min(max(store.double(forKey: key), range.lowerBound), range.upperBound)
         }
