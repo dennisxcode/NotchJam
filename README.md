@@ -15,14 +15,14 @@ Inspired by [Cat Jam Synced](https://github.com/BlafKing/spicetify-cat-jam-synce
 - **Hover:** the notch opens, with playback controls and a gear for the settings.
 - **Music stops:** everything slides away.
 
-It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Edge can be turned on in the settings, but are less tested.
+It follows Spotify, Apple Music, and music in Chrome, Safari and Edge. Brave and Vivaldi should work too, but are less tested.
 
 ## Features
 
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="butterflies. by Brent Faiyaz is paused, resumed and skipped to Best Part by Daniel Caesar from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
-<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A spinning raccoon dances to Take On Me, then an orange blob takes over."><br><b>Pick a dancer</b><br>The cat, a spinning raccoon, a bouncy blob, or your own GIF, MP4 or MOV.</td>
+<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A spinning raccoon dances to Take On Me, then an orange blob takes over."><br><b>Pick a dancer</b><br>The cat, a spinning raccoon, a bouncy blob, a hopping frog, a thumping speaker, or your own GIF, MP4 or MOV. Each app can have its own.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/speed.webp" alt="The cat nods to Bad Habit at half, normal and double speed."><br><b>Half or double speed</b><br>For songs that feel slower or faster than they are. Remembered for each song.</td>
@@ -34,7 +34,7 @@ It follows Spotify, and music in Chrome and Safari. Apple Music and Microsoft Ed
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Clementine by grentperez and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
-<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Which apps to listen to</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Open at login</li></ul></td>
+<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Show and hide with ⌃⌥⌘J</li><li>Open at login</li></ul></td>
 </tr>
 </table>
 
@@ -51,7 +51,7 @@ You need an Apple silicon Mac with macOS 15 or later. A notch is nice but not re
 
 If you'd rather not skip that check, [build it yourself](#build-it-yourself).
 
-NotchJam has no Dock or menu bar icon. To change settings or quit, hover over the notch and click the gear, or open the app again.
+NotchJam has no Dock or menu bar icon. To change settings or quit, hover over the notch and click the gear, or open the app again. ⌃⌥⌘J hides it and brings it back.
 
 | macOS asks for | NotchJam uses it to |
 |---|---|
@@ -68,7 +68,7 @@ There are no accounts and no analytics. Sound is analyzed in memory, then droppe
 NotchJam goes online for two things:
 
 - It downloads the current song's cover from Spotify.
-- It loads the page of the YouTube video you're playing, without your cookies, to see whether YouTube lists it as music.
+- It loads the page of the YouTube video you're playing, without your cookies, to see whether YouTube lists it as music. It does say no to YouTube's tracking, which skips the cookie notice some countries get.
 
 To find that video, it reads the titles and addresses of your open tabs. Those stay on your Mac.
 
@@ -86,12 +86,13 @@ The Beat page in the settings can help:
 
 Speed and offbeat are remembered for each song, and Timing for each output.
 
+Still off? Hover to open the notch and tap the dancer along with the beat, four times or more. It follows your taps for the rest of the song, and remembers the tempo for next time.
+
 ## Known limits
 
-- Where YouTube shows a cookie notice first, as in Europe, NotchJam may not be able to tell music from other videos. Turn on **Dance when unsure** to get the cat anyway.
-- A browser counts as one app, so sound from another tab can confuse the beat.
+- When YouTube's page can't be read, NotchJam guesses from the title and channel, such as "(Official Video)" or a "Topic" channel. Without such a sign it stays unsure; turn on **Dance when unsure** to get the cat anyway.
+- A browser counts as one app, so sound from another tab can confuse the beat. Browsers play every tab's sound through one process, so macOS can't hear them apart.
 - Titles and controls for everything except Spotify use a private part of macOS. An update could break them, and NotchJam would then follow only Spotify.
-- On a laptop, it only appears on the built-in display.
 
 ## Build it yourself
 
@@ -114,9 +115,10 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 | `Sources/NotchJamCore` | beat tracking, and telling music from other media |
 | `Sources/NotchJam` | the app |
 | `Helper` | reads what macOS says is playing |
+| `Tools` | draws the frog and speaker |
 
 ## Credits and license
 
 The code is under the [MIT license](LICENSE). The notch's design was inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils), without using its code.
 
-The cat and raccoon clips are **not** covered by that license, and neither are the icon, which uses the cat, and the album covers in the demos. Both clips are well-known memes, and I don't know who owns them. The cat comes from Cat Jam Synced. If one is yours and you want it removed, please open an issue. The blob was made for NotchJam.
+The cat comes from Cat Jam Synced. The blob, frog and speaker were made for NotchJam.

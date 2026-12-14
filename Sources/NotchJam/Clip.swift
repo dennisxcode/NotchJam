@@ -5,9 +5,17 @@ import UniformTypeIdentifiers
 
 /// The dancers that come with the app.
 enum BuiltInClip: String, CaseIterable, Identifiable {
-    case cat, raccoon, blob
+    case cat, raccoon, blob, frog, speaker
     var id: String { rawValue }
-    var label: String { self == .cat ? "Jamming cat" : (self == .raccoon ? "Spinning raccoon" : "Bouncy blob") }
+    var label: String {
+        switch self {
+        case .cat: "Jamming cat"
+        case .raccoon: "Spinning raccoon"
+        case .blob: "Bouncy blob"
+        case .frog: "Hopping frog"
+        case .speaker: "Thumping speaker"
+        }
+    }
     var folder: String { rawValue.capitalized }
     var aspectRatio: Double { self == .cat ? 400.0 / 306.0 : 1 }
     /// Frames on disk. The cat has only half, as it plays forward and back.
@@ -23,7 +31,14 @@ enum BuiltInClip: String, CaseIterable, Identifiable {
 final class Clip: ObservableObject {
     static let shared = Clip()
 
-    /// Nil while the user's own clip is chosen.
+    /// The dancer chosen for every app. Nil for the user's own clip.
+    @Published private(set) var choice: BuiltInClip? = .cat
+    /// Dancers chosen for single apps, by bundle identifier: a built-in
+    /// dancer's name, or "own".
+    @Published private(set) var appChoices: [String: String]
+    /// The app being followed, whose dancer is shown.
+    var app: String? { didSet { if app != oldValue { show() } } }
+    /// The dancer shown now. Nil for the user's own clip.
     @Published private(set) var builtIn: BuiltInClip? = .cat
     /// Name of the user's own clip, if there is one.
     @Published private(set) var name: String?
@@ -63,11 +78,13 @@ final class Clip: ObservableObject {
         self.store = store
         self.folder = folder
         beatsPerLoop = min(max(store.integer(forKey: "clipBeats"), 1), 64)
+        appChoices = store.dictionary(forKey: "appClips") as? [String: String] ?? [:]
         if let file = customFile, FileManager.default.fileExists(atPath: file.path) {
             name = store.string(forKey: "clipName") ?? file.lastPathComponent
         }
         // Before there was a choice, having a clip meant using it.
-        builtIn = BuiltInClip(rawValue: store.string(forKey: "clip") ?? "") ?? (name == nil ? .cat : nil)
+        choice = BuiltInClip(rawValue: store.string(forKey: "clip") ?? "") ?? (name == nil ? .cat : nil)
+        builtIn = choice
         aspectRatio = builtIn?.aspectRatio ?? customAspect
     }
 
@@ -108,6 +125,7 @@ final class Clip: ObservableObject {
         store.set(url.lastPathComponent, forKey: "clipName")
         store.set(Double(first.width) / Double(first.height), forKey: "clipAspect")
         name = url.lastPathComponent
+        choice = nil
         builtIn = nil
         store.set("own", forKey: "clip")
         aspectRatio = customAspect
@@ -122,11 +140,29 @@ final class Clip: ObservableObject {
 
     /// Nil goes back to the user's own clip.
     func use(_ choice: BuiltInClip?) {
-        guard choice != builtIn, choice != nil || name != nil else { return }
-        builtIn = choice
+        guard choice != self.choice, choice != nil || name != nil else { return }
+        self.choice = choice
         store.set(choice?.rawValue ?? "own", forKey: "clip")
         problem = nil
-        aspectRatio = choice?.aspectRatio ?? customAspect
+        show()
+    }
+
+    /// A dancer for one app: a built-in dancer's name, "own", or nil for
+    /// the one every app gets.
+    func use(_ dancer: String?, for app: String) {
+        appChoices[app] = dancer
+        store.set(appChoices, forKey: "appClips")
+        show()
+    }
+
+    /// Switches to the dancer for the app being followed.
+    private func show() {
+        let special = app.flatMap { appChoices[$0] }
+        var dancer = choice
+        if let special, special == "own" ? name != nil : BuiltInClip(rawValue: special) != nil { dancer = BuiltInClip(rawValue: special) }
+        guard dancer != builtIn else { return }
+        builtIn = dancer
+        aspectRatio = dancer?.aspectRatio ?? customAspect
         frames = []
         loadedHeight = 0
         generation += 1

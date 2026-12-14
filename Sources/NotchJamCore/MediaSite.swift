@@ -49,6 +49,23 @@ public enum MediaSite: Equatable, Sendable {
         return page[match].hasSuffix("\"Music\"")
     }
 
+    /// Signs in a YouTube video's title or channel that it is music, for when
+    /// YouTube's page can't be read, as behind a cookie notice. Never says
+    /// no: without a clear sign, it stays unsure.
+    public static func looksLikeMusic(title: String, channel: String) -> Bool? {
+        let channel = channel.trimmingCharacters(in: .whitespaces)
+        // YouTube makes "Artist - Topic" channels for released music, and
+        // VEVO channels only carry music videos.
+        if channel.hasSuffix(" - Topic") || channel.lowercased().hasSuffix("vevo") { return true }
+        let title = simplified(title)
+        if title.contains("official music video") { return true }
+        // Only in brackets, as in "Song (Official Video)": a trailer may be
+        // called an official video too.
+        let signs = ["official video", "official audio", "official lyric video", "lyric video", "official visualizer",
+                     "official mv", "lyrics", "audio", "visualizer"]
+        return signs.contains { title.contains("(" + $0) || title.contains("[" + $0) } ? true : nil
+    }
+
     private static func host(of address: String) -> String? { URLComponents(string: address)?.host?.lowercased() }
     private static func simplified(_ text: String) -> String {
         text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")

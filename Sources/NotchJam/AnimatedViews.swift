@@ -51,13 +51,17 @@ final class CatView: FrameDrivenView {
     var isPlaying = false
 
     private var position = 0.0
+    private var lift = 0.0
+    private let picture = CALayer()
     private let fade = CAGradientLayer()
     private var generation = -1
     private var shown: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        layer?.contentsGravity = .resizeAspect
+        // The picture sits in its own layer, so that it can grow on the beat.
+        picture.contentsGravity = .resizeAspect
+        layer?.addSublayer(picture)
         // The clip is cropped flat at the top, so let it fade into the notch.
         fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
         fade.startPoint = CGPoint(x: 0.5, y: 1)
@@ -70,6 +74,8 @@ final class CatView: FrameDrivenView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fade.frame = bounds
+        picture.bounds = bounds
+        picture.position = CGPoint(x: bounds.midX, y: bounds.midY)
         if !Clip.shared.isCat { layer?.cornerRadius = min(8, bounds.height * 0.18) }
         CATransaction.commit()
     }
@@ -78,7 +84,7 @@ final class CatView: FrameDrivenView {
         guard let preferences, let snapshot = audio?.snapshot else { return }
         if generation != Clip.shared.generation {
             generation = Clip.shared.generation
-            layer?.contents = nil
+            picture.contents = nil
             shown = nil
             layer?.mask = Clip.shared.isCat ? fade : nil
             layer?.cornerRadius = 0
@@ -101,8 +107,22 @@ final class CatView: FrameDrivenView {
         }
         if position != before || shown == nil, let frame = Clip.shared.frame(atBeat: position), frame !== shown {
             shown = frame
-            layer?.contents = frame
+            picture.contents = frame
         }
+        pulse(snapshot, elapsed: elapsed, isOn: preferences.dancesHarder && isPlaying)
+    }
+
+    /// When the music gets louder, as at a drop, each beat lands a little
+    /// harder. Kept small, and left out when motion is reduced.
+    private func pulse(_ snapshot: AudioSnapshot, elapsed: Double, isOn: Bool) {
+        let wanted = isOn && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            ? min(max((Double(snapshot.loudnessRise) - 2) / 4, 0), 1) : 0
+        lift += (wanted - lift) * (1 - exp(-elapsed * 2.5))
+        let sinceBeat = position - position.rounded(.down)
+        var scale = 1 + 0.07 * lift * exp(-sinceBeat * 6)
+        if scale < 1.002 { scale = 1 }
+        guard scale != picture.transform.m11 else { return }
+        picture.transform = CATransform3DMakeScale(scale, scale, 1)
     }
 }
 

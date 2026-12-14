@@ -11,6 +11,12 @@ public final class AudioAnalyzer {
     public private(set) var levels = [Float](repeating: 0, count: levelCount)
     /// True once any sound at all has been heard.
     public private(set) var hasHeardSound = false
+    /// How many decibels louder the last two seconds were than the last
+    /// fifteen or so: above 0 when the music builds or drops.
+    public var loudnessRise: Float { shortLoudness - longLoudness }
+    private var shortLoudness: Float = 0
+    private var longLoudness: Float = 0
+    private var loudFrames: Float = 0
 
     private static let size = 1024
     private static let hop = 512
@@ -61,6 +67,7 @@ public final class AudioAnalyzer {
     public func reset() {
         pending.removeAll(keepingCapacity: true)
         tracker.reset()
+        loudFrames = 0
     }
 
     /// - Parameter time: when the first sample was played, in seconds.
@@ -107,6 +114,13 @@ public final class AudioAnalyzer {
         hasHeardSound = true
         // Follow the app's volume so quiet listening works as well as loud.
         peak = max(loudest, peak * 0.9995)
+        let decibels = 20 * log10(max(vDSP.mean(power), 1e-6))
+        let frameRate = Float(sampleRate) / Float(Self.hop)
+        // Plain averages until there is enough to go on, so that the start
+        // of a song does not count as getting louder.
+        loudFrames += 1
+        shortLoudness += (decibels - shortLoudness) / min(loudFrames, frameRate * 2)
+        longLoudness += (decibels - longLoudness) / min(loudFrames, frameRate * 15)
 
         var onset: Float = 0
         for (index, range) in bands.enumerated() {

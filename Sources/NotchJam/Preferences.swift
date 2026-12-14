@@ -39,6 +39,19 @@ enum OtherMedia: String, CaseIterable, Identifiable {
     var label: String { self == .wave ? "Show cover and soundwave" : "Show nothing" }
 }
 
+/// Which screen the notch appears on.
+enum ScreenChoice: String, CaseIterable, Identifiable {
+    case builtIn, main, pointer
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .builtIn: "Built-in display"
+        case .main: "Display with the menu bar"
+        case .pointer: "Display with the pointer"
+        }
+    }
+}
+
 final class Preferences: ObservableObject {
     private let store = UserDefaults.standard
 
@@ -65,6 +78,11 @@ final class Preferences: ObservableObject {
     @Published var otherMedia: OtherMedia { didSet { store.set(otherMedia.rawValue, forKey: "otherMedia") } }
     @Published var hidesInFullscreen: Bool { didSet { store.set(hidesInFullscreen, forKey: "hidesInFullscreen") } }
     @Published var dancesWhenUnsure: Bool { didSet { store.set(dancesWhenUnsure, forKey: "dancesWhenUnsure") } }
+    @Published var screen: ScreenChoice { didSet { store.set(screen.rawValue, forKey: "screen") } }
+    /// ⌃⌥⌘J shows and hides the notch.
+    @Published var usesShortcut: Bool { didSet { store.set(usesShortcut, forKey: "usesShortcut") } }
+    /// The dancer moves a little more when the music gets louder.
+    @Published var dancesHarder: Bool { didSet { store.set(dancesHarder, forKey: "dancesHarder") } }
     /// Corrections for the current song.
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
@@ -78,7 +96,7 @@ final class Preferences: ObservableObject {
 
     init() {
         let store = UserDefaults.standard
-        store.register(defaults: ["catSize": 88.0, "hideDelay": 1.0])
+        store.register(defaults: ["catSize": 88.0, "hideDelay": 1.0, "usesShortcut": true, "dancesHarder": true])
         func value(_ key: String, _ range: ClosedRange<Double>) -> Double {
             min(max(store.double(forKey: key), range.lowerBound), range.upperBound)
         }
@@ -91,6 +109,9 @@ final class Preferences: ObservableObject {
         otherMedia = store.string(forKey: "otherMedia").flatMap(OtherMedia.init) ?? .wave
         hidesInFullscreen = store.bool(forKey: "hidesInFullscreen")
         dancesWhenUnsure = store.bool(forKey: "dancesWhenUnsure")
+        screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .builtIn
+        usesShortcut = store.bool(forKey: "usesShortcut")
+        dancesHarder = store.bool(forKey: "dancesHarder")
         songs = store.data(forKey: "songs").flatMap { try? JSONDecoder().decode(SongMemory.self, from: $0) } ?? SongMemory()
         apps = store.stringArray(forKey: "apps").map { Set($0.compactMap(MediaApp.init(rawValue:))) } ?? MediaApp.usual
     }

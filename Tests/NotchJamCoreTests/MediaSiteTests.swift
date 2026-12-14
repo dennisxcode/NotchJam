@@ -26,3 +26,12 @@ private func tab(_ title: String, _ address: String) -> MediaSite.Tab { .init(ti
     #expect(MediaSite.isMusic(page: "<meta itemprop=\"genre\" content=\"Education\">") == false)
     #expect(MediaSite.isMusic(page: "<html>consent</html>") == nil)
 }
+
+@Test func guessesFromTitleAndChannel() {
+    #expect(MediaSite.looksLikeMusic(title: "Blinding Lights", channel: "The Weeknd - Topic") == true)
+    #expect(MediaSite.looksLikeMusic(title: "Hello", channel: "AdeleVEVO") == true)
+    #expect(MediaSite.looksLikeMusic(title: "Get Lucky (Official Audio)", channel: "Daft Punk") == true)
+    #expect(MediaSite.looksLikeMusic(title: "Take On Me (Official Video 4K)", channel: "a-ha") == true)
+    #expect(MediaSite.looksLikeMusic(title: "How to make pancakes", channel: "Cooking Daily") == nil)
+    #expect(MediaSite.looksLikeMusic(title: "Official video game trailer", channel: "Studio") == nil)
+}

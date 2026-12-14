@@ -41,8 +41,10 @@ struct NotchView: View {
     let audio: AudioTap
     let send: (PlayerCommand) -> Void
     let openPlayer: () -> Void
+    let tapped: () -> Void
     let openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isPressing = false
 
     private var stage: NotchStage { model.stage }
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
@@ -247,6 +249,15 @@ struct NotchView: View {
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: isMirrored ? -1 : 1)
             .opacity(catIsOut ? 1 : 0)
+            // Tap along to the beat to set it. Counted on press, not release,
+            // so that the taps land where the user meant them.
+            .overlay {
+                Color.clear.contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { _ in if !isPressing { isPressing = true; tapped() } }
+                        .onEnded { _ in isPressing = false })
+            }
+            .allowsHitTesting(stage == .open && catIsOut)
             .accessibilityLabel(clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
     }
 

@@ -46,6 +46,8 @@ final class NotchModel: ObservableObject {
     @Published var colors: [NSColor] = [.white]
     /// Music is playing but nothing is heard, most likely for lack of permission.
     @Published var cannotHear = false
+    /// Put away with the keyboard shortcut.
+    @Published var isPutAway = false
 
     static let wing: CGFloat = 46
     static let openWidth: CGFloat = 400

@@ -9,6 +9,8 @@ struct AudioSnapshot {
     var isLocked = false
     var levels = [Float](repeating: 0, count: AudioAnalyzer.levelCount)
     var hasHeardSound = false
+    /// Decibels louder than the last several seconds.
+    var loudnessRise: Float = 0
     /// When audio last arrived, in seconds of host time.
     var updated = 0.0
 }
@@ -71,6 +73,15 @@ final class AudioTap {
     func startNewSong() {
         shared.withLock { $0.isLocked = false }
         queue.async { [self] in analyzer?.reset() }
+    }
+
+    /// The user tapped out the beat: follow that instead.
+    func adopt(_ clock: BeatClock) {
+        queue.async { [self] in
+            analyzer?.tracker.adopt(clock)
+            lastClock = clock
+            shared.withLock { $0.clock = clock; $0.isLocked = true }
+        }
     }
 
     // MARK: - Setup
@@ -210,7 +221,7 @@ final class AudioTap {
         // Between songs, carry on with the last tempo until the next is found.
         if let clock = analyzer.tracker.clock { lastClock = clock }
         let next = AudioSnapshot(clock: lastClock, isLocked: analyzer.tracker.isLocked, levels: analyzer.levels,
-                                 hasHeardSound: analyzer.hasHeardSound, updated: Self.now())
+                                 hasHeardSound: analyzer.hasHeardSound, loudnessRise: analyzer.loudnessRise, updated: Self.now())
         shared.withLock { $0 = next }
         if !next.isLocked, next.updated - lastProgress > 5 {
             lastProgress = next.updated

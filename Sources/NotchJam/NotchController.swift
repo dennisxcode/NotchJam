@@ -20,6 +20,8 @@ final class NotchController {
     private var settings: SettingsWindow?
     private var welcome: WelcomeWindow?
     private let output = OutputWatcher()
+    private var hotKey: HotKey?
+    private var tapTempo = TapTempo()
 
     private var screen: NSScreen?
     private var monitors: [Any] = []
@@ -53,8 +55,15 @@ final class NotchController {
         panel = NotchPanel(content: NotchView(model: model, preferences: preferences, audio: audio,
                                               send: { [weak self] in self?.send($0) },
                                               openPlayer: { [weak self] in self?.openPlayer() },
+                                              tapped: { [weak self] in self?.tapped() },
                                               openSettings: { [weak self] in self?.showSettings() }))
         findScreen()
+        preferences.$screen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.findScreen() }.store(in: &changes)
+        preferences.$usesShortcut.receive(on: DispatchQueue.main).sink { [weak self] on in
+            self?.hotKey = on ? HotKey { self?.model.isPutAway.toggle() } : nil
+            if !on { self?.model.isPutAway = false }
+        }.store(in: &changes)
+        model.$isPutAway.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateVisibility() }.store(in: &changes)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.findScreen()
         }
@@ -128,12 +137,19 @@ final class NotchController {
     // MARK: - Screen
 
     private func findScreen() {
-        // Built-in display only. With a laptop's lid closed there is nowhere
-        // to be, while a desktop Mac uses its main screen.
-        screen = NSScreen.screens.first {
-            guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
-            return CGDisplayIsBuiltin(id) != 0
-        } ?? (Self.isLaptop ? nil : NSScreen.screens.first)
+        let screens = NSScreen.screens
+        switch preferences.screen {
+        case .builtIn:
+            // With a laptop's lid closed there is nowhere to be, while a
+            // desktop Mac uses its main screen.
+            screen = screens.first {
+                guard let id = $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else { return false }
+                return CGDisplayIsBuiltin(id) != 0
+            } ?? (Self.isLaptop ? nil : screens.first)
+        // The first screen is the one with the menu bar.
+        case .main: screen = screens.first
+        case .pointer: screen = Self.screenWithPointer ?? screens.first
+        }
         defer { updateVisibility() }
         guard let screen else { return }
         let notch = NotchSize(screen: screen)
@@ -141,7 +157,15 @@ final class NotchController {
         panel.place(on: screen)
     }
 
-    private var canBeSeen: Bool { screen != nil && !(isFullscreen && preferences.hidesInFullscreen) }
+    private var canBeSeen: Bool { screen != nil && !model.isPutAway && !(isFullscreen && preferences.hidesInFullscreen) }
+
+    private static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+        screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    private static var screenWithPointer: NSScreen? {
+        NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
+    }
 
     private func updateVisibility() {
         isFullscreen = screen.map(Fullscreen.isOn) ?? false
@@ -175,6 +199,7 @@ final class NotchController {
         tracks[source] = track
         let before = follower.current
         follower.update(source, isPlaying: isPlaying && track != nil)
+        if Clip.shared.app != follower.current?.rawValue { Clip.shared.app = follower.current?.rawValue }
         // News from a player that is not being followed can wait its turn.
         guard let current = follower.current, source == current || before != current else { return }
         show(tracks[current], from: current, isPlaying: follower.isPlaying)
@@ -224,6 +249,7 @@ final class NotchController {
     private func show(_ track: Track?, from source: MediaApp, isPlaying: Bool) {
         let isNewSong = track != nil && track?.id != model.track?.id
         if isNewSong {
+            tapTempo = TapTempo()
             model.artwork = nil
             model.colors = [.white]
             model.isMusic = false
@@ -292,6 +318,19 @@ final class NotchController {
         // Without a beat there is no tempo to correct yet.
         if snapshot.isLocked, let bpm = snapshot.clock?.bpm { tempo = speed == .normal ? nil : bpm * speed.rawValue }
         preferences.remember(tempo == nil && !flips ? nil : SongCorrection(tempo: tempo, flipsBeat: flips), for: song)
+    }
+
+    /// Tapping the dancer to the beat sets the tempo and where the beats fall.
+    private func tapped() {
+        guard model.isPlaying, model.isMusic,
+              let clock = tapTempo.tap(at: AudioTap.now() - preferences.timingOffset / 1000) else { return }
+        isRecalling = true
+        preferences.speed = .normal
+        preferences.flipsBeat = false
+        isRecalling = false
+        audio.adopt(clock)
+        if let song = model.track?.id { preferences.remember(SongCorrection(tempo: clock.bpm, flipsBeat: false), for: song) }
+        model.showsCat = true
     }
 
     /// Listens only while something plays and the notch can be seen.
@@ -381,6 +420,11 @@ final class NotchController {
     }
 
     private func pointerMoved() {
+        // Follow the pointer to another display, unless the notch is in use.
+        if preferences.screen == .pointer, !isHovering, let pointed = Self.screenWithPointer,
+           Self.displayID(of: pointed) != screen.flatMap(Self.displayID) {
+            findScreen()
+        }
         guard let screen, canBeSeen else { return }
         let size = model.size(for: model.stage == .open ? .open : (isPresent ? .slim : .hidden), preferences: preferences)
         let margin: CGFloat = model.stage == .open ? 10 : 0

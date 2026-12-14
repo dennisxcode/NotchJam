@@ -7,9 +7,11 @@ enum MediaApp: String, CaseIterable, Identifiable {
     case chrome = "com.google.Chrome"
     case safari = "com.apple.Safari"
     case edge = "com.microsoft.edgemac"
+    case brave = "com.brave.Browser"
+    case vivaldi = "com.vivaldi.Vivaldi"
 
     var id: String { rawValue }
-    static let usual: Set<MediaApp> = [.spotify, .chrome, .safari]
+    static let usual = Set(allCases)
 
     /// Web apps installed from a browser have longer identifiers of their own.
     init?(bundleID: String) {
@@ -24,9 +26,11 @@ enum MediaApp: String, CaseIterable, Identifiable {
         case .chrome: "Google Chrome"
         case .safari: "Safari"
         case .edge: "Microsoft Edge"
+        case .brave: "Brave"
+        case .vivaldi: "Vivaldi"
         }
     }
 
-    var isBrowser: Bool { self == .chrome || self == .safari || self == .edge }
+    var isBrowser: Bool { self != .spotify && self != .appleMusic }
     var location: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: rawValue) }
 }

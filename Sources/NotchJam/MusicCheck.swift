@@ -7,7 +7,13 @@ import os
 final class MusicCheck {
     private let queue = DispatchQueue(label: "NotchJam.MusicCheck", qos: .userInitiated)
     private let log = Logger(subsystem: "NotchJam", category: "music")
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession = {
+        // No cookies kept between visits, so the one sent below is the only one.
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: configuration)
+    }()
     private var videos: [String: Bool] = [:]
     private var wanted: String?
 
@@ -40,6 +46,8 @@ final class MusicCheck {
                         answer(track.id, false)
                     case .youTube(let id): 
                         self.lookUp(id) { isMusic in
+                            // Without YouTube's answer, the title and channel may still tell.
+                            let isMusic = isMusic ?? MediaSite.looksLikeMusic(title: track.title, channel: track.artist)
                             answer(track.id, isMusic)
                             if isMusic == nil { self.attempt(number + 1, track, browser, answer) }
                         }
@@ -54,12 +62,15 @@ final class MusicCheck {
         }
     }
 
-    /// Asks YouTube for the video's category, without any cookies. Nil when
-    /// there was no answer, for example while offline.
+    /// Asks YouTube for the video's category, without the user's cookies. Nil
+    /// when there was no answer, for example while offline.
     private func lookUp(_ id: String, then: @escaping (Bool?) -> Void) {
         if let known = videos[id] { then(known); return }
         guard let url = URL(string: "https://www.youtube.com/watch?v=\(id)&hl=en") else { return }
-        session.dataTask(with: url) { [weak self] data, _, _ in
+        var request = URLRequest(url: url)
+        // Turns down tracking, which also skips YouTube's cookie notice in Europe.
+        request.setValue("SOCS=CAI", forHTTPHeaderField: "Cookie")
+        session.dataTask(with: request) { [weak self] data, _, _ in
             let answer = data.flatMap { MediaSite.isMusic(page: String(decoding: $0, as: UTF8.self)) }
             DispatchQueue.main.async {
                 self?.log.info("YouTube video is music: \(answer.map(String.init) ?? "unknown", privacy: .public)")

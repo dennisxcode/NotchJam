@@ -43,10 +43,11 @@ let loops: [Loop] = FileManager.default.enumerator(at: URL(fileURLWithPath: fold
 var tally: [String: Int] = [:]
 var tested = 0
 var errors: [Double] = [], locks: [Double] = []
+var firstRight = 0, firstLocks = 0, entranceRight = 0
 
 for (index, loop) in loops.enumerated() where solo || loop.drums {
     let bpm = loop.bpm, url = loop.url
-    guard var (mono, rate) = samples(url) else { continue }
+    guard case (var mono, let rate)? = samples(url) else { continue }
     while Double(mono.count) < 24 * rate { mono += mono }
     if !solo {
         let others = loops.filter { !$0.drums && abs($0.bpm / bpm - 1) < 0.001 }
@@ -59,13 +60,17 @@ for (index, loop) in loops.enumerated() where solo || loop.drums {
 
     let analyzer = AudioAnalyzer(sampleRate: rate)
     var locked: Double?
+    var firstBPM: Double?
+    var entranceBPM: Double?
     var offsets: [Double] = []
     mono.withUnsafeBufferPointer { all in
         var i = 0
         while i + 512 <= min(all.count, Int(24 * rate)) {
             let time = Double(i) / rate
             analyzer.process(UnsafeBufferPointer(rebasing: all[i..<i + 512]), time: time)
-            if locked == nil, analyzer.tracker.isLocked { locked = time }
+            if locked == nil, analyzer.tracker.isLocked { locked = time; firstBPM = analyzer.tracker.clock?.bpm }
+            // The app shows the dancer no sooner than this after a song starts.
+            if entranceBPM == nil, time >= 3.2, analyzer.tracker.isLocked { entranceBPM = analyzer.tracker.clock?.bpm }
             // Compare the prediction with the next true half-beat grid.
             if time > 10, let clock = analyzer.tracker.clock, offsets.count < Int((time - 10) * 4) {
                 let trueBeat = time * bpm / 60
@@ -89,8 +94,20 @@ for (index, loop) in loops.enumerated() where solo || loop.drums {
     else { verdict = "wrong tempo" }
     if verdict == "on beat" { errors.append(offsets.sorted()[offsets.count / 2]) }
     locks.append(locked)
+    // Whether the tempo was already right, or a half or double of it, when
+    // the dancer would first appear.
+    func isRight(_ found: Double) -> Bool {
+        let octaves = abs(log2(found / bpm))
+        return abs(octaves - octaves.rounded()) < 0.02 && octaves < 1.1
+    }
+    if let firstBPM {
+        firstLocks += 1
+        if isRight(firstBPM) { firstRight += 1 }
+    }
+    if let entranceBPM, isRight(entranceBPM) { entranceRight += 1 }
     tally[verdict, default: 0] += 1
     print(String(format: "%@ true %.1f got %.1f  error %.0f ms  locked %.1f s  reg %.2f  %@", verdict.padding(toLength: 11, withPad: " ", startingAt: 0), bpm, clock.bpm, median, locked, analyzer.tracker.regularity, name))
 }
 print("TOTAL \(tested):", tally.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+if firstLocks > 0 { print("right tempo or octave at first lock: \(firstRight), when the dancer can first appear: \(entranceRight), of \(firstLocks)") }
 if !errors.isEmpty { print(String(format: "typical timing bias %+.0f ms, median lock %.1f s", errors.sorted()[errors.count / 2], locks.sorted()[locks.count / 2])) }

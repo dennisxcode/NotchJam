@@ -21,8 +21,13 @@ public final class BeatTracker {
     private var pendingCount = 0
     /// Estimates that confirmed the current tempo.
     private var agreements = 0
+    /// Set when the user tapped out the beat. Their tempo then holds for the
+    /// rest of the song, and where they put the beats stays that far from
+    /// where the audio says they are.
+    private var isTapped = false
+    private var tappedShift: Double?
 
-    private static let minimumHistory = 3.0
+    private static let minimumHistory = 2.5
     /// A clear beat is believed quickly. A faint one, as in soft songs, has
     /// to stay the same for a few seconds. Noise never reaches either.
     private static let clear = (confidence: 1.7, regularity: 0.2)
@@ -50,6 +55,18 @@ public final class BeatTracker {
         agreements = 0
         isLocked = false
         confidence = 0
+        isTapped = false
+        tappedShift = nil
+    }
+
+    /// Follows a beat the user tapped out, until the next reset.
+    public func adopt(_ clock: BeatClock) {
+        self.clock = clock
+        isLocked = true
+        isTapped = true
+        tappedShift = nil
+        pendingCount = 0
+        pendingPeriod = nil
     }
 
     public func append(onset: Float, time: Double) {
@@ -83,9 +100,18 @@ public final class BeatTracker {
         if isLocked, let clock, abs(estimate.period / clock.period - 1) < 0.05 {
             pendingCount = 0
             agreements += 1
+            var estimate = estimate
+            if isTapped {
+                // Keep the user's beats, but let the audio keep them in step.
+                let observed = estimate.phase / estimate.period
+                let shift = tappedShift ?? BeatClock.wrap(clock.beat(at: lastTime) - observed)
+                tappedShift = shift
+                estimate.phase = (observed + shift - (observed + shift).rounded(.down)) * estimate.period
+            }
             steer(to: estimate, gain: 0.5)
             return
         }
+        guard !isTapped else { return }
         if let pending = pendingPeriod, abs(estimate.period / pending - 1) < 0.04 {
             pendingCount += 1
         } else {

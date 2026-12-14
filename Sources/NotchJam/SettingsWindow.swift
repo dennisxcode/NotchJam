@@ -81,8 +81,18 @@ private struct GeneralPage: View {
                     }
                 }
             }
+            if model.isPutAway {
+                Section {
+                    HStack {
+                        Text("NotchJam is hidden.")
+                        Spacer()
+                        Button("Show") { model.isPutAway = false }
+                    }
+                }
+            }
             Section {
                 Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
+                Toggle("Show and hide with \(HotKey.label)", isOn: $preferences.usesShortcut)
                 if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
                 HStack {
                     Button("Check for Updates…") {
@@ -122,6 +132,13 @@ private struct NotchPage: View {
                     ForEach(AnnouncementStyle.allCases) { Text($0.label).tag($0) }
                 }
             }
+            if NSScreen.screens.count > 1 || preferences.screen != .builtIn {
+                Section {
+                    Picker("Show on", selection: $preferences.screen) {
+                        ForEach(ScreenChoice.allCases) { Text($0.label).tag($0) }
+                    }
+                }
+            }
             Section("Open notch") {
                 Picker("Show", selection: $preferences.contents) {
                     ForEach(OpenContents.allCases) { Text($0.label).tag($0) }
@@ -148,7 +165,7 @@ private struct ClipPage: View {
     var body: some View {
         Form {
             Section {
-                Picker("Dancer", selection: Binding(get: { clip.builtIn }, set: clip.use)) {
+                Picker("Dancer", selection: Binding(get: { clip.choice }, set: clip.use)) {
                     ForEach(BuiltInClip.allCases) { Text($0.label).tag(Optional($0)) }
                     if let name = clip.name {
                         Divider()
@@ -166,7 +183,20 @@ private struct ClipPage: View {
                 Note("Your own can be a GIF, MP4 or MOV. It works best when the clip starts on a beat and loops cleanly. Only the first \(Int(Clip.longest)) seconds are used.")
             }
             Section {
+                DisclosureGroup("A different dancer for some apps") {
+                    ForEach(MediaApp.allCases.filter { preferences.apps.contains($0) && $0.location != nil }) { app in
+                        Picker(app.name, selection: Binding(get: { clip.appChoices[app.rawValue] ?? "" },
+                                                            set: { clip.use($0.isEmpty ? nil : $0, for: app.rawValue) })) {
+                            Text("Same as above").tag("")
+                            ForEach(BuiltInClip.allCases) { Text($0.label).tag($0.rawValue) }
+                            if let name = clip.name { Text(name).tag("own") }
+                        }
+                    }
+                }
+            }
+            Section {
                 Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
+                Toggle("Dance harder when the music gets louder", isOn: $preferences.dancesHarder)
             }
             Section {
                 Toggle("Dance when unsure", isOn: $preferences.dancesWhenUnsure)
@@ -201,7 +231,7 @@ private struct BeatPage: View {
             } header: {
                 Text("This song")
             } footer: {
-                Note("Remembered for the next time this song plays.")
+                Note("Remembered for the next time this song plays. Still off? Tap the dancer in the open notch along with the beat, \(TapTempo.needed) times or more.")
             }
             Section {
                 LabeledContent("Timing") {
