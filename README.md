@@ -6,7 +6,7 @@ A cat in your Mac's notch that nods to the beat of whatever you're playing.
 
 <img src="docs/demos/main.webp" width="640" alt="The notch widens to show Last Christmas by Wham!, shrinks to the cover and a soundwave, and a cat starts nodding. Under the pointer it opens, with the song, controls and a larger cat.">
 
-Inspired by [Cat Jam Synced](https://github.com/BlafKing/spicetify-cat-jam-synced) for Spicetify. NotchJam is a Mac app that listens to the sound itself, so it isn't tied to one player.
+NotchJam listens to the sound itself, so it isn't tied to one player.
 
 ## What it does
 
@@ -120,5 +120,3 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 ## Credits and license
 
 The code is under the [MIT license](LICENSE). The notch's design was inspired by [Vorssaint](https://github.com/vorssaint/vorssaint-utils), without using its code.
-
-The cat comes from Cat Jam Synced. The blob, frog and speaker were made for NotchJam.
