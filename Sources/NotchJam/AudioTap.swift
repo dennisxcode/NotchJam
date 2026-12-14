@@ -19,6 +19,10 @@ struct AudioSnapshot {
 /// analyzed as it arrives and then dropped.
 final class AudioTap {
     private let queue = DispatchQueue(label: "NotchJam.Audio", qos: .userInteractive)
+    /// Where captures are taken down. Stopping one waits for the audio in
+    /// flight, which is delivered on `queue`: stopping on `queue` would wait
+    /// for itself forever.
+    private let teardown = DispatchQueue(label: "NotchJam.Audio.Teardown", qos: .userInitiated)
     private let shared = OSAllocatedUnfairLock(initialState: AudioSnapshot())
     private let log = Logger(subsystem: "NotchJam", category: "audio")
 
@@ -67,7 +71,11 @@ final class AudioTap {
     }
 
     /// Waits for pending work, so that nothing is left behind on quit.
-    func stopAndWait() { stop(); queue.sync {} }
+    func stopAndWait() {
+        stop()
+        queue.sync {}
+        teardown.sync {}
+    }
 
     /// The song changed: find its beat from scratch.
     func startNewSong() {
@@ -125,23 +133,29 @@ final class AudioTap {
         latency = CoreAudio.outputLatency(of: output)
         log.notice("Listening to \(bundleID, privacy: .public) at \(rate) Hz, output latency \(self.latency * 1000) ms")
 
+        // Audio still in flight from a capture being taken down is dropped.
+        let current = device
         guard check(AudioDeviceCreateIOProcIDWithBlock(&procedure, device, queue, { [weak self] _, input, time, _, _ in
-            self?.receive(input, time: time)
+            guard let self, self.device == current else { return }
+            self.receive(input, time: time)
         }), "create callback"), check(AudioDeviceStart(device, procedure), "start") else { return close() }
     }
 
     private func close() {
-        if device != kAudioObjectUnknown {
-            if let procedure {
-                AudioDeviceStop(device, procedure)
-                AudioDeviceDestroyIOProcID(device, procedure)
+        let device = device, procedure = procedure, tap = tap
+        teardown.async {
+            if device != kAudioObjectUnknown {
+                if let procedure {
+                    AudioDeviceStop(device, procedure)
+                    AudioDeviceDestroyIOProcID(device, procedure)
+                }
+                AudioHardwareDestroyAggregateDevice(device)
             }
-            AudioHardwareDestroyAggregateDevice(device)
+            if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
         }
-        if tap != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tap) }
-        procedure = nil
-        device = AudioObjectID(kAudioObjectUnknown)
-        tap = AudioObjectID(kAudioObjectUnknown)
+        self.procedure = nil
+        self.device = AudioObjectID(kAudioObjectUnknown)
+        self.tap = AudioObjectID(kAudioObjectUnknown)
         analyzer = nil
         processes = []
         shared.withLock { $0 = AudioSnapshot(clock: $0.clock) }
