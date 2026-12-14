@@ -32,6 +32,15 @@ struct NotchSize: Equatable {
     }
 }
 
+/// How tapping the beat on the dancer is going.
+enum TapState: Equatable {
+    case idle
+    case counting(Int)
+    /// Enough taps, but too uneven to trust.
+    case uneven
+    case synced
+}
+
 final class NotchModel: ObservableObject {
     @Published var stage = NotchStage.hidden
     @Published var notch = NotchSize()
@@ -48,12 +57,15 @@ final class NotchModel: ObservableObject {
     @Published var cannotHear = false
     /// Put away with the keyboard shortcut.
     @Published var isPutAway = false
+    @Published var tapState = TapState.idle
 
     static let wing: CGFloat = 46
     static let openWidth: CGFloat = 400
     static let smallestOpenBody: CGFloat = 92
     static let announcedWidth: CGFloat = 360
     static let announcedBody: CGFloat = 64
+    /// Room under the dancer in the open notch for the tapping hint.
+    static let hintHeight: CGFloat = 16
 
     static let sidewaysFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     /// Room beside the sideways text for the cover or the soundwave.
@@ -83,8 +95,9 @@ final class NotchModel: ObservableObject {
         case .announcing: CGSize(width: max(Self.announcedWidth, notch.width + Self.wing * 2), height: notch.height + Self.announcedBody)
         // Wide enough to keep the gear clear of the camera.
         case .open where preferences.contents == .cat:
-            CGSize(width: max(notch.width + Self.wing * 2, 240), height: notch.height + catHeight(preferences) + 4)
-        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2), height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4))
+            CGSize(width: max(notch.width + Self.wing * 2, 240), height: notch.height + catHeight(preferences) + 4 + Self.hintHeight)
+        case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2),
+                           height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4) + Self.hintHeight)
         }
     }
 }

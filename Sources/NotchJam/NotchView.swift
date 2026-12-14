@@ -1,3 +1,4 @@
+import NotchJamCore
 import SwiftUI
 
 /// A notch that flows out of the top of the screen with small inverted corners.
@@ -94,6 +95,7 @@ struct NotchView: View {
                     .opacity(waveIsOut ? 1 : 0)
                     .position(waveCenter(middle))
                 cat.position(catCenter(middle))
+                hint(middle)
                 gear.position(x: middle + size.width / 2 - 20, y: model.notch.height / 2)
             }
             .clipShape(shape)
@@ -114,7 +116,11 @@ struct NotchView: View {
 
     // MARK: - Layout
 
-    private var bodyCenter: CGFloat { model.notch.height + (size.height - model.notch.height) / 2 - 3 }
+    /// The middle of the open notch's body, above the tapping hint.
+    private var bodyCenter: CGFloat {
+        let bottom = size.height - (stage == .open ? NotchModel.hintHeight : 0)
+        return model.notch.height + (bottom - model.notch.height) / 2 - 3
+    }
     private var artworkSide: CGFloat {
         switch stage {
         case .open: 70
@@ -146,7 +152,7 @@ struct NotchView: View {
         }
         return switch stage {
         // Mirrored and flush right, so the clip's cropped side meets the edge.
-        case .open: CGPoint(x: middle + size.width / 2 - catSize.width / 2, y: size.height - catSize.height / 2)
+        case .open: CGPoint(x: middle + size.width / 2 - catSize.width / 2, y: size.height - NotchModel.hintHeight - catSize.height / 2)
         // Leaning out from behind the real notch, which hides the cropped side.
         case .slim where model.showsCat: CGPoint(x: middle + model.notch.width / 2 + catSize.width / 2, y: catSize.height / 2)
         default: CGPoint(x: middle + model.notch.width / 2 - catSize.width / 2, y: catSize.height / 2)
@@ -251,14 +257,51 @@ struct NotchView: View {
             .opacity(catIsOut ? 1 : 0)
             // Tap along to the beat to set it. Counted on press, not release,
             // so that the taps land where the user meant them.
-            .overlay {
-                Color.clear.contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in if !isPressing { isPressing = true; tapped() } }
-                        .onEnded { _ in isPressing = false })
-            }
-            .allowsHitTesting(stage == .open && catIsOut)
+            .overlay { Color.clear.contentShape(Rectangle()).gesture(tapGesture) }
+            .allowsHitTesting(canTap)
             .accessibilityLabel(clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
+    }
+
+    private var canTap: Bool { stage == .open && catIsOut && model.isPlaying && model.isMusic && !model.cannotHear }
+
+    private var tapGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in if !isPressing { isPressing = true; tapped() } }
+            .onEnded { _ in isPressing = false }
+    }
+
+    /// Under the dancer: a conductor's baton beating time, and how to set
+    /// the beat by tapping.
+    private func hint(_ middle: CGFloat) -> some View {
+        let width: CGFloat = 150
+        let x = min(catCenter(middle).x, middle + size.width / 2 - 14 - width / 2)
+        let text: String, color: Color
+        switch model.tapState {
+        case .idle: (text, color) = ("Off beat? Tap \(TapTempo.needed)× in time", .white.opacity(0.5))
+        case .counting(let count): (text, color) = ("\(count) of \(TapTempo.needed)…", .white.opacity(0.85))
+        case .uneven: (text, color) = ("Keep tapping, evenly", .orange)
+        case .synced: (text, color) = ("In step!", .green)
+        }
+        return HStack(spacing: 4) {
+            Baton(audio: audio, preferences: preferences, isActive: canTap && !reduceMotion, color: color)
+                .frame(width: 12, height: 12)
+            Text(text).font(.system(size: 10, weight: .medium)).foregroundStyle(color)
+                .contentTransition(.numericText())
+                .animation(.smooth(duration: 0.2), value: model.tapState)
+        }
+        .lineLimit(1)
+        .frame(width: width)
+        .contentShape(Rectangle())
+        .gesture(tapGesture)
+        .position(x: x, y: size.height - NotchModel.hintHeight / 2 - 4)
+        .opacity(canTap ? 1 : 0)
+        .allowsHitTesting(canTap)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { tapped() }
+        // Gone before the notch closes over it, back once there is room.
+        .animation(canTap ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: canTap)
     }
 
     private var gear: some View {
@@ -280,5 +323,38 @@ private struct ControlStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.6 : 1)
             .scaleEffect(configuration.isPressed ? 0.88 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// A conductor's baton that comes down on every beat.
+private struct Baton: View {
+    let audio: AudioTap
+    let preferences: Preferences
+    let isActive: Bool
+    let color: Color
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isActive)) { _ in
+            let lift = isActive ? self.lift : 0.5
+            Canvas { context, size in
+                // Held at the bottom left, pointing up and to the right.
+                context.translateBy(x: size.width * 0.2, y: size.height * 0.85)
+                context.rotate(by: .degrees(18 - 40 * lift))
+                var stick = Path()
+                stick.move(to: .zero)
+                stick.addLine(to: CGPoint(x: size.width * 0.75, y: -size.height * 0.75))
+                context.stroke(stick, with: .color(color), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                context.fill(Path(ellipseIn: CGRect(x: -2, y: -2, width: 4, height: 4)), with: .color(color))
+            }
+        }
+    }
+
+    /// 0 when a beat lands, 1 halfway to the next.
+    private var lift: Double {
+        let snapshot = audio.snapshot
+        guard snapshot.isLocked, let clock = snapshot.clock else { return 0.5 }
+        let beat = clock.beat(at: AudioTap.now() - preferences.timingOffset / 1000) * preferences.speed.rawValue
+            + (preferences.flipsBeat ? 0.5 : 0)
+        return pow(sin(.pi * (beat - beat.rounded(.down))), 0.7)
     }
 }

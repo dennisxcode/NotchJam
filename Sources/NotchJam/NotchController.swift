@@ -22,6 +22,7 @@ final class NotchController {
     private let output = OutputWatcher()
     private var hotKey: HotKey?
     private var tapTempo = TapTempo()
+    private var tapReset: DispatchWorkItem?
 
     private var screen: NSScreen?
     private var monitors: [Any] = []
@@ -250,6 +251,7 @@ final class NotchController {
         let isNewSong = track != nil && track?.id != model.track?.id
         if isNewSong {
             tapTempo = TapTempo()
+            model.tapState = .idle
             model.artwork = nil
             model.colors = [.white]
             model.isMusic = false
@@ -322,8 +324,15 @@ final class NotchController {
 
     /// Tapping the dancer to the beat sets the tempo and where the beats fall.
     private func tapped() {
-        guard model.isPlaying, model.isMusic,
-              let clock = tapTempo.tap(at: AudioTap.now() - preferences.timingOffset / 1000) else { return }
+        guard model.isPlaying, model.isMusic else { return }
+        let clock = tapTempo.tap(at: AudioTap.now() - preferences.timingOffset / 1000)
+        model.tapState = clock != nil ? .synced : (tapTempo.count < TapTempo.needed ? .counting(tapTempo.count) : .uneven)
+        // A pause starts the taps over, and the hint goes back to normal.
+        tapReset?.cancel()
+        let reset = DispatchWorkItem { [weak self] in self?.model.tapState = .idle }
+        tapReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: reset)
+        guard let clock else { return }
         isRecalling = true
         preferences.speed = .normal
         preferences.flipsBeat = false

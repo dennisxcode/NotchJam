@@ -6,6 +6,9 @@ public struct TapTempo {
 
     public init() {}
 
+    /// Taps in the current round.
+    public var count: Int { taps.count }
+
     /// - Returns: a clock with a beat on every tap, once the taps are steady.
     public mutating func tap(at time: Double) -> BeatClock? {
         // A pause starts a new round of taps.
