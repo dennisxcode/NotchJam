@@ -50,6 +50,8 @@ final class CatView: FrameDrivenView {
     var preferences: Preferences?
     var isPlaying = false
 
+    /// Fades out the bottom too, where the clip's flat edge would show.
+    var fadesBottom = false { didSet { if fadesBottom != oldValue { updateFade() } } }
     private var position = 0.0
     private var lift = 0.0
     private let picture = CALayer()
@@ -63,11 +65,16 @@ final class CatView: FrameDrivenView {
         picture.contentsGravity = .resizeAspect
         layer?.addSublayer(picture)
         // The clip is cropped flat at the top, so let it fade into the notch.
-        fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor]
+        fade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
         fade.startPoint = CGPoint(x: 0.5, y: 1)
-        fade.endPoint = CGPoint(x: 0.5, y: 0.86)
+        fade.endPoint = CGPoint(x: 0.5, y: 0)
+        updateFade()
     }
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    private func updateFade() {
+        fade.locations = [0, 0.14, fadesBottom ? 0.9 : 1, 1]
+    }
 
     override func layout() {
         super.layout()
@@ -189,6 +196,7 @@ struct Cat: NSViewRepresentable {
     var preferences: Preferences
     var isPlaying: Bool
     var isVisible: Bool
+    var fadesBottom = false
 
     func makeNSView(context: Context) -> CatView { CatView(frame: .zero) }
     func updateNSView(_ view: CatView, context: Context) {
@@ -196,6 +204,7 @@ struct Cat: NSViewRepresentable {
         view.preferences = preferences
         view.isPlaying = isPlaying
         view.isActive = isVisible
+        view.fadesBottom = fadesBottom
     }
 }
 

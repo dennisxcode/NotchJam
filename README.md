@@ -34,7 +34,10 @@ It follows Spotify, Apple Music, and music in Chrome, Safari and Edge. Brave and
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Clementine by grentperez and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
-<td width="50%" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Show and hide with ⌃⌥⌘J</li><li>Open at login</li></ul></td>
+<td width="50%" valign="top"><img src="docs/demos/tap.webp" alt="The cat nods between the beats of September by Earth, Wind &amp; Fire. The pointer taps it four times in time, the hint under it counts the taps and says In step, and the cat nods on the beat."><br><b>Tap to fix the beat</b><br>Cat off the beat? Open the notch and tap the dancer 4 times in time. The baton under it shows the beat.</td>
+</tr>
+<tr>
+<td colspan="2" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Show and hide with ⌃⌥⌘J</li><li>Open at login</li></ul></td>
 </tr>
 </table>
 
@@ -86,7 +89,7 @@ The Beat page in the settings can help:
 
 Speed and offbeat are remembered for each song, and Timing for each output.
 
-Still off? Hover to open the notch and tap the dancer along with the beat, four times or more. It follows your taps for the rest of the song, and remembers the tempo for next time.
+Still off? Hover to open the notch and tap the dancer along with the beat, four times or more. The hint under the dancer counts your taps. It follows them for the rest of the song, and remembers the tempo for next time.
 
 ## Known limits
 

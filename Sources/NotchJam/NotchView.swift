@@ -251,7 +251,7 @@ struct NotchView: View {
     }
 
     private var cat: some View {
-        Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut)
+        Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut, fadesBottom: stage == .open)
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: isMirrored ? -1 : 1)
             .opacity(catIsOut ? 1 : 0)
