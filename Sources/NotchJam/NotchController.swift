@@ -139,7 +139,7 @@ final class NotchController {
     func showSettings() {
         if let welcome { welcome.show(); return }
         if settings == nil {
-            settings = SettingsWindow(preferences: preferences, model: model, audio: audio,
+            settings = SettingsWindow(preferences: preferences, model: model, audio: audio, updates: updates,
                                       diagnostics: { [weak self] in self?.diagnostics() ?? "" })
         }
         settings?.onClose = { [weak self] in self?.settings = nil }

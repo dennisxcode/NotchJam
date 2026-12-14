@@ -8,8 +8,9 @@ final class SettingsWindow {
     private var closing: NSObjectProtocol?
     var onClose: (() -> Void)?
 
-    init(preferences: Preferences, model: NotchModel, audio: AudioTap, diagnostics: @escaping () -> String) {
+    init(preferences: Preferences, model: NotchModel, audio: AudioTap, updates: UpdateCheck, diagnostics: @escaping () -> String) {
         window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences, model: model, audio: audio,
+                                                                                             updates: updates,
                                                                                              diagnostics: diagnostics)))
         window.title = "NotchJam Settings"
         window.styleMask = [.titled, .closable]
@@ -35,12 +36,13 @@ struct SettingsView: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
     let audio: AudioTap
+    let updates: UpdateCheck
     let diagnostics: () -> String
     @State var page = Page.general
 
     var body: some View {
         TabView(selection: $page) {
-            GeneralPage(preferences: preferences, model: model, diagnostics: diagnostics)
+            GeneralPage(preferences: preferences, model: model, updates: updates, diagnostics: diagnostics)
                 .tabItem { Label("General", systemImage: "gearshape") }.tag(Page.general)
             NotchPage(preferences: preferences)
                 .tabItem { Label("Notch", systemImage: "macbook") }.tag(Page.notch)
@@ -57,6 +59,7 @@ struct SettingsView: View {
 private struct GeneralPage: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
+    @ObservedObject var updates: UpdateCheck
     let diagnostics: () -> String
     @State private var copied = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
@@ -101,16 +104,11 @@ private struct GeneralPage: View {
                     Note("\(HotKey.toggle.label) shows and hides NotchJam. Hold ⌃⌥⌘ and tap T along with the beat to fix it.")
                 }
                 if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
-                if let newVersion = model.newVersion {
-                    HStack {
-                        Label("Version \(newVersion) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(.orange)
-                        Spacer()
-                        Button("Download") { NSWorkspace.shared.open(UpdateCheck.releases) }
-                    }
-                }
+                UpdateRow(updates: updates)
                 Toggle("Check for updates once a day", isOn: $preferences.checksForUpdates)
                 HStack {
-                    Button("Check for Updates…") { NSWorkspace.shared.open(UpdateCheck.releases) }
+                    Button("Check for Updates") { updates.check(byUser: true) }
+                        .disabled(updates.state != .idle && updates.state != .upToDate && !updates.isFailed)
                     Text("Version \(UpdateCheck.current)").foregroundStyle(.secondary)
                     Spacer()
                     Button("Quit NotchJam") { NSApp.terminate(nil) }
@@ -288,5 +286,38 @@ private struct Note: View {
     var body: some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What there is to know about updates, and the button to install one.
+private struct UpdateRow: View {
+    @ObservedObject var updates: UpdateCheck
+
+    var body: some View {
+        switch updates.state {
+        case .idle: EmptyView()
+        case .checking:
+            HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
+        case .upToDate:
+            Label("NotchJam is up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .available(let version):
+            HStack {
+                Label("Version \(version) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(.orange)
+                Spacer()
+                Button("What's New") { NSWorkspace.shared.open(UpdateCheck.releases) }
+                Button("Install and Reopen") { updates.install() }.buttonStyle(.borderedProminent)
+            }
+        case .downloading(let version), .installing(let version):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(updates.state == .downloading(version: version) ? "Downloading \(version)…" : "Installing \(version)…").foregroundStyle(.secondary)
+            }
+        case .failed(let message):
+            HStack {
+                Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Spacer()
+                Button("Download") { NSWorkspace.shared.open(UpdateCheck.releases) }
+            }
+        }
     }
 }
