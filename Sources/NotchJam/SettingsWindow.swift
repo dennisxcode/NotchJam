@@ -97,11 +97,17 @@ private struct GeneralPage: View {
                     Note("\(HotKey.toggle.label) shows and hides NotchJam. Hold ⌃⌥⌘ and tap T along with the beat to fix it.")
                 }
                 if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
-                HStack {
-                    Button("Check for Updates…") {
-                        NSWorkspace.shared.open(URL(string: "https://github.com/dennisxcode/NotchJam/releases/latest")!)
+                if let newVersion = model.newVersion {
+                    HStack {
+                        Label("Version \(newVersion) is available", systemImage: "arrow.down.circle.fill").foregroundStyle(.orange)
+                        Spacer()
+                        Button("Download") { NSWorkspace.shared.open(UpdateCheck.releases) }
                     }
-                    Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?")").foregroundStyle(.secondary)
+                }
+                Toggle("Check for updates once a day", isOn: $preferences.checksForUpdates)
+                HStack {
+                    Button("Check for Updates…") { NSWorkspace.shared.open(UpdateCheck.releases) }
+                    Text("Version \(UpdateCheck.current)").foregroundStyle(.secondary)
                     Spacer()
                     Button("Quit NotchJam") { NSApp.terminate(nil) }
                 }

@@ -83,6 +83,8 @@ final class Preferences: ObservableObject {
     @Published var usesShortcut: Bool { didSet { store.set(usesShortcut, forKey: "usesShortcut") } }
     /// The dancer moves a little more when the music gets louder.
     @Published var dancesHarder: Bool { didSet { store.set(dancesHarder, forKey: "dancesHarder") } }
+    /// Once a day, look on GitHub for a newer version.
+    @Published var checksForUpdates: Bool { didSet { store.set(checksForUpdates, forKey: "checksForUpdates") } }
     /// Corrections for the current song.
     @Published var speed = BeatSpeed.normal
     @Published var flipsBeat = false
@@ -96,7 +98,7 @@ final class Preferences: ObservableObject {
 
     init() {
         let store = UserDefaults.standard
-        store.register(defaults: ["catSize": 88.0, "hideDelay": 1.0, "usesShortcut": true, "dancesHarder": true])
+        store.register(defaults: ["catSize": 88.0, "hideDelay": 1.0, "usesShortcut": true, "dancesHarder": true, "checksForUpdates": true])
         func value(_ key: String, _ range: ClosedRange<Double>) -> Double {
             min(max(store.double(forKey: key), range.lowerBound), range.upperBound)
         }
@@ -112,6 +114,7 @@ final class Preferences: ObservableObject {
         screen = store.string(forKey: "screen").flatMap(ScreenChoice.init) ?? .builtIn
         usesShortcut = store.bool(forKey: "usesShortcut")
         dancesHarder = store.bool(forKey: "dancesHarder")
+        checksForUpdates = store.bool(forKey: "checksForUpdates")
         songs = store.data(forKey: "songs").flatMap { try? JSONDecoder().decode(SongMemory.self, from: $0) } ?? SongMemory()
         apps = store.stringArray(forKey: "apps").map { Set($0.compactMap(MediaApp.init(rawValue:))) } ?? MediaApp.usual
     }

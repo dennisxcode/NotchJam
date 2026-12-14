@@ -46,6 +46,8 @@ struct NotchView: View {
     let openSettings: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isPressing = false
+    @State private var ripples: [Ripple] = []
+    @State private var isSquished = false
 
     private var stage: NotchStage { model.stage }
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
@@ -96,9 +98,17 @@ struct NotchView: View {
                     .position(waveCenter(middle))
                 cat.position(catCenter(middle))
                 hint(middle)
+                ForEach(ripples) { RippleView(ripple: $0) }
                 gear.position(x: middle + size.width / 2 - 20, y: model.notch.height / 2)
             }
+            .coordinateSpace(.named("notch"))
             .clipShape(shape)
+            // A tap on the keyboard lands on the middle of the dancer.
+            .onChange(of: model.taps) {
+                if model.lastTapWasKeyboard { addRipple(at: catCenter(middle)) }
+                isSquished = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { isSquished = false }
+            }
         }
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
@@ -254,10 +264,13 @@ struct NotchView: View {
         Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut, fadesBottom: stage == .open)
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: isMirrored ? -1 : 1)
+            // Gives a little on every tap.
+            .scaleEffect(isSquished ? 0.93 : 1)
+            .animation(isSquished ? .easeOut(duration: 0.06) : .spring(duration: 0.3, bounce: 0.5), value: isSquished)
             .opacity(catIsOut ? 1 : 0)
             // Tap along to the beat to set it. Counted on press, not release,
             // so that the taps land where the user meant them.
-            .overlay { Color.clear.contentShape(Rectangle()).gesture(tapGesture) }
+            .overlay { Color.clear.contentShape(Rectangle()).gesture(tapGesture).onContinuousHover(perform: showBaton) }
             .allowsHitTesting(canTap)
             .accessibilityLabel(clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
     }
@@ -265,8 +278,13 @@ struct NotchView: View {
     private var canTap: Bool { stage == .open && catIsOut && model.isPlaying && model.isMusic && !model.cannotHear }
 
     private var tapGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in if !isPressing { isPressing = true; tapped() } }
+        DragGesture(minimumDistance: 0, coordinateSpace: .named("notch"))
+            .onChanged { value in
+                guard !isPressing else { return }
+                isPressing = true
+                addRipple(at: value.startLocation)
+                tapped()
+            }
             .onEnded { _ in isPressing = false }
     }
 
@@ -294,6 +312,7 @@ struct NotchView: View {
         .frame(width: width)
         .contentShape(Rectangle())
         .gesture(tapGesture)
+        .onContinuousHover(perform: showBaton)
         .position(x: x, y: size.height - NotchModel.hintHeight / 2 - 4)
         .opacity(canTap ? 1 : 0)
         .allowsHitTesting(canTap)
@@ -305,13 +324,28 @@ struct NotchView: View {
         .animation(canTap ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: canTap)
     }
 
+    /// Where taps count, the pointer becomes a conductor's baton.
+    private func showBaton(_ phase: HoverPhase) {
+        if case .active = phase { NSCursor.baton.set() } else { NSCursor.arrow.set() }
+    }
+
+    private func addRipple(at point: CGPoint) {
+        let ripple = Ripple(point: point, color: model.tapState == .synced ? .green : .white)
+        ripples.append(ripple)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ripples.removeAll { $0.id == ripple.id } }
+    }
+
     private var gear: some View {
         Button(action: openSettings) {
             Image(systemName: "gearshape.fill").font(.system(size: 13)).foregroundStyle(.white.opacity(0.7))
                 .frame(width: 28, height: 28).contentShape(Rectangle())
+                // A newer version is out.
+                .overlay(alignment: .topTrailing) {
+                    if model.newVersion != nil { Circle().fill(.orange).frame(width: 6, height: 6).offset(x: -6, y: 6) }
+                }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Settings")
+        .accessibilityLabel(model.newVersion.map { "Settings, version \($0) is available" } ?? "Settings")
         .opacity(stage == .open ? 1 : 0)
         .allowsHitTesting(stage == .open)
     }
@@ -358,4 +392,53 @@ private struct Baton: View {
             + (preferences.flipsBeat ? 0.5 : 0)
         return pow(sin(.pi * (beat - beat.rounded(.down))), 0.7)
     }
+}
+
+/// A ring that spreads from a tap on the dancer.
+private struct Ripple: Identifiable {
+    let id = UUID()
+    let point: CGPoint
+    let color: Color
+}
+
+private struct RippleView: View {
+    let ripple: Ripple
+    @State private var isSpread = false
+
+    var body: some View {
+        Circle()
+            .stroke(ripple.color, lineWidth: 2)
+            .frame(width: 30, height: 30)
+            .scaleEffect(isSpread ? 1.6 : 0.3)
+            .opacity(isSpread ? 0 : 0.9)
+            .position(ripple.point)
+            .allowsHitTesting(false)
+            .onAppear { withAnimation(.easeOut(duration: 0.5)) { isSpread = true } }
+    }
+}
+
+extension NSCursor {
+    /// A conductor's baton, its tip where the pointer is.
+    static let baton: NSCursor = {
+        let size = NSSize(width: 24, height: 24)
+        let image = NSImage(size: size, flipped: true) { _ in
+            let tip = NSPoint(x: 3, y: 3), grip = NSPoint(x: 15, y: 15), end = NSPoint(x: 20, y: 20)
+            func line(_ from: NSPoint, _ to: NSPoint, _ width: CGFloat, _ color: NSColor) {
+                let path = NSBezierPath()
+                path.move(to: from); path.line(to: to)
+                path.lineWidth = width; path.lineCapStyle = .round
+                color.setStroke(); path.stroke()
+            }
+            // Outlined, so that it shows on the black notch and on the dancer.
+            line(tip, end, 5, .black)
+            line(tip, grip, 2.2, .white)
+            line(grip, end, 3, NSColor(red: 0.55, green: 0.35, blue: 0.2, alpha: 1))
+            NSColor.black.setFill()
+            NSBezierPath(ovalIn: NSRect(x: end.x - 3, y: end.y - 3, width: 6, height: 6)).fill()
+            NSColor.white.setFill()
+            NSBezierPath(ovalIn: NSRect(x: end.x - 2, y: end.y - 2, width: 4, height: 4)).fill()
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: 3, y: 3))
+    }()
 }

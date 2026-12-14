@@ -21,6 +21,7 @@ final class NotchController {
     private var welcome: WelcomeWindow?
     private let output = OutputWatcher()
     private var hotKeys: [HotKey] = []
+    private let updates = UpdateCheck()
     /// Opened by tapping the beat on the keyboard, to show the count.
     private var isShowingTaps = false
     private var tapTempo = TapTempo()
@@ -66,6 +67,10 @@ final class NotchController {
             self?.hotKeys = on ? [HotKey(key: HotKey.toggle.key, id: HotKey.toggle.id) { self?.model.isPutAway.toggle() },
                                   HotKey(key: HotKey.tap.key, id: HotKey.tap.id) { self?.tapped(onKeyboard: true) }] : []
             if !on { self?.model.isPutAway = false }
+        }.store(in: &changes)
+        updates.onNewer = { [weak self] in self?.model.newVersion = $0 }
+        preferences.$checksForUpdates.receive(on: DispatchQueue.main).sink { [weak self] on in
+            if on { self?.updates.start() } else { self?.updates.stop(); self?.model.newVersion = nil }
         }.store(in: &changes)
         model.$isPutAway.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateVisibility() }.store(in: &changes)
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -331,6 +336,8 @@ final class NotchController {
         let time = AudioTap.now() - preferences.timingOffset / 1000
         guard model.isPlaying, model.isMusic, isPresent, canBeSeen else { return }
         let clock = tapTempo.tap(at: time)
+        model.lastTapWasKeyboard = onKeyboard
+        model.taps += 1
         model.tapState = clock != nil ? .synced : (tapTempo.count < TapTempo.needed ? .counting(tapTempo.count) : .uneven)
         // Open the notch, so that the count can be seen.
         if onKeyboard, !isShowingTaps { isShowingTaps = true; settle() }

@@ -58,6 +58,12 @@ final class NotchModel: ObservableObject {
     /// Put away with the keyboard shortcut.
     @Published var isPutAway = false
     @Published var tapState = TapState.idle
+    /// Goes up with every tap on the beat, so that the dancer can react.
+    @Published var taps = 0
+    /// The last tap came from the keyboard, not the pointer.
+    var lastTapWasKeyboard = false
+    /// A newer version on GitHub, if there is one.
+    @Published var newVersion: String?
 
     static let wing: CGFloat = 46
     static let openWidth: CGFloat = 400
