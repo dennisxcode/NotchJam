@@ -19,11 +19,11 @@ enum BuiltInClip: String, CaseIterable, Identifiable {
     var folder: String { rawValue.capitalized }
     var aspectRatio: Double { self == .cat ? 400.0 / 306.0 : 1 }
     /// Frames on disk. The cat has only half, as it plays forward and back.
-    var frameCount: Int { self == .cat ? 163 : (self == .raccoon ? 71 : 48) }
+    var frameCount: Int { self == .cat ? 163 : (self == .raccoon ? 130 : 48) }
     /// For clips that move evenly: the beats in one loop, and the frame that
     /// the first of them falls on. The cat has its own table.
-    var beats: Double { self == .raccoon ? 18 : 2 }
-    var firstBeat: Double { self == .raccoon ? 2 : 0 }
+    var beats: Double { self == .raccoon ? 13 : 2 }
+    var firstBeat: Double { 0 }
 }
 
 /// The animation that dances: one of the app's own, or a clip the user picked. Main
