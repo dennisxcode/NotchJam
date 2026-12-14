@@ -20,7 +20,9 @@ final class NotchController {
     private var settings: SettingsWindow?
     private var welcome: WelcomeWindow?
     private let output = OutputWatcher()
-    private var hotKey: HotKey?
+    private var hotKeys: [HotKey] = []
+    /// Opened by tapping the beat on the keyboard, to show the count.
+    private var isShowingTaps = false
     private var tapTempo = TapTempo()
     private var tapReset: DispatchWorkItem?
 
@@ -61,7 +63,8 @@ final class NotchController {
         findScreen()
         preferences.$screen.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.findScreen() }.store(in: &changes)
         preferences.$usesShortcut.receive(on: DispatchQueue.main).sink { [weak self] on in
-            self?.hotKey = on ? HotKey { self?.model.isPutAway.toggle() } : nil
+            self?.hotKeys = on ? [HotKey(key: HotKey.toggle.key, id: HotKey.toggle.id) { self?.model.isPutAway.toggle() },
+                                  HotKey(key: HotKey.tap.key, id: HotKey.tap.id) { self?.tapped(onKeyboard: true) }] : []
             if !on { self?.model.isPutAway = false }
         }.store(in: &changes)
         model.$isPutAway.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateVisibility() }.store(in: &changes)
@@ -322,14 +325,21 @@ final class NotchController {
         preferences.remember(tempo == nil && !flips ? nil : SongCorrection(tempo: tempo, flipsBeat: flips), for: song)
     }
 
-    /// Tapping the dancer to the beat sets the tempo and where the beats fall.
-    private func tapped() {
-        guard model.isPlaying, model.isMusic else { return }
-        let clock = tapTempo.tap(at: AudioTap.now() - preferences.timingOffset / 1000)
+    /// Tapping the dancer to the beat, or its shortcut, sets the tempo and
+    /// where the beats fall.
+    private func tapped(onKeyboard: Bool = false) {
+        let time = AudioTap.now() - preferences.timingOffset / 1000
+        guard model.isPlaying, model.isMusic, isPresent, canBeSeen else { return }
+        let clock = tapTempo.tap(at: time)
         model.tapState = clock != nil ? .synced : (tapTempo.count < TapTempo.needed ? .counting(tapTempo.count) : .uneven)
+        // Open the notch, so that the count can be seen.
+        if onKeyboard, !isShowingTaps { isShowingTaps = true; settle() }
         // A pause starts the taps over, and the hint goes back to normal.
         tapReset?.cancel()
-        let reset = DispatchWorkItem { [weak self] in self?.model.tapState = .idle }
+        let reset = DispatchWorkItem { [weak self] in
+            self?.model.tapState = .idle
+            if self?.isShowingTaps == true { self?.isShowingTaps = false; self?.settle() }
+        }
         tapReset = reset
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: reset)
         guard let clock else { return }
@@ -383,7 +393,7 @@ final class NotchController {
 
     /// Works out what to show from everything that is going on.
     private func settle() {
-        let next: NotchStage = isHovering || (isPresent && preferences.staysOpen) ? .open : (!isPresent ? .hidden : (isAnnouncing ? .announcing : .slim))
+        let next: NotchStage = isHovering || (isPresent && (preferences.staysOpen || isShowingTaps)) ? .open : (!isPresent ? .hidden : (isAnnouncing ? .announcing : .slim))
         if next != model.stage { model.stage = next }
         // The window is larger than the notch, so it only takes clicks while
         // the pointer is on the notch itself.

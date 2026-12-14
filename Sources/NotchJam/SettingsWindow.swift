@@ -92,7 +92,10 @@ private struct GeneralPage: View {
             }
             Section {
                 Toggle("Open at login", isOn: Binding(get: { opensAtLogin }, set: setOpensAtLogin))
-                Toggle("Show and hide with \(HotKey.label)", isOn: $preferences.usesShortcut)
+                Toggle("Keyboard shortcuts", isOn: $preferences.usesShortcut)
+                if preferences.usesShortcut {
+                    Note("\(HotKey.toggle.label) shows and hides NotchJam. Hold ⌃⌥⌘ and tap T along with the beat to fix it.")
+                }
                 if let loginProblem { Text(loginProblem).foregroundStyle(.orange) }
                 HStack {
                     Button("Check for Updates…") {
@@ -231,7 +234,7 @@ private struct BeatPage: View {
             } header: {
                 Text("This song")
             } footer: {
-                Note("Remembered for the next time this song plays. Still off? Tap the dancer in the open notch along with the beat, \(TapTempo.needed) times or more.")
+                Note("Remembered for the next time this song plays. Still off? Tap the dancer in the open notch along with the beat, \(TapTempo.needed) times or more, or tap \(HotKey.tap.label).")
             }
             Section {
                 LabeledContent("Timing") {

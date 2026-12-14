@@ -79,7 +79,7 @@ final class Preferences: ObservableObject {
     @Published var hidesInFullscreen: Bool { didSet { store.set(hidesInFullscreen, forKey: "hidesInFullscreen") } }
     @Published var dancesWhenUnsure: Bool { didSet { store.set(dancesWhenUnsure, forKey: "dancesWhenUnsure") } }
     @Published var screen: ScreenChoice { didSet { store.set(screen.rawValue, forKey: "screen") } }
-    /// ⌃⌥⌘J shows and hides the notch.
+    /// ⌃⌥⌘J shows and hides the notch, and ⌃⌥⌘T taps the beat.
     @Published var usesShortcut: Bool { didSet { store.set(usesShortcut, forKey: "usesShortcut") } }
     /// The dancer moves a little more when the music gets louder.
     @Published var dancesHarder: Bool { didSet { store.set(dancesHarder, forKey: "dancesHarder") } }

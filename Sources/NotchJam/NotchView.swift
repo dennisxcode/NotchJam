@@ -273,11 +273,12 @@ struct NotchView: View {
     /// Under the dancer: a conductor's baton beating time, and how to set
     /// the beat by tapping.
     private func hint(_ middle: CGFloat) -> some View {
-        let width: CGFloat = 150
+        let width: CGFloat = 180
         let x = min(catCenter(middle).x, middle + size.width / 2 - 14 - width / 2)
         let text: String, color: Color
         switch model.tapState {
-        case .idle: (text, color) = ("Off beat? Tap \(TapTempo.needed)× in time", .white.opacity(0.5))
+        case .idle: (text, color) = (preferences.usesShortcut ? "Off beat? Tap \(TapTempo.needed)× here or \(HotKey.tap.label)"
+                                     : "Off beat? Tap \(TapTempo.needed)× in time", .white.opacity(0.5))
         case .counting(let count): (text, color) = ("\(count) of \(TapTempo.needed)…", .white.opacity(0.85))
         case .uneven: (text, color) = ("Keep tapping, evenly", .orange)
         case .synced: (text, color) = ("In step!", .green)
