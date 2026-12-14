@@ -1,4 +1,5 @@
 import AppKit
+import NotchJamCore
 
 struct Track: Equatable {
     var id: String
@@ -85,7 +86,7 @@ final class SpotifyPlayer {
 
     /// Spotify's script can lag behind the announcement of a new song.
     private func retryArtwork(for id: String, after attempt: Int) {
-        guard attempt < 4 else {
+        guard attempt < 5 else {
             DispatchQueue.main.async { if self.artworkTrack == id { self.artworkTrack = nil } }
             return
         }
@@ -96,23 +97,37 @@ final class SpotifyPlayer {
 
     private func loadArtwork(for id: String, attempt: Int) {
         queue.async { [weak self] in
+            guard let self else { return }
             // Spotify's script only describes the current track, so check that
             // it has not moved on since the announcement.
-            guard SpotifyScripting.isAllowed(),
-                  let address = SpotifyScripting.track("aUrl")?.stringValue,
-                  SpotifyScripting.track("ID  ")?.stringValue == id,
-                  let url = URL(string: address), url.scheme == "https" else {
-                self?.retryArtwork(for: id, after: attempt)
-                return
+            let isAllowed = SpotifyScripting.isAllowed()
+            if isAllowed, let address = SpotifyScripting.track("aUrl")?.stringValue,
+               SpotifyScripting.track("ID  ")?.stringValue == id, let url = SpotifyLink.secure(address) {
+                self.download(url, for: id, attempt: attempt)
+            } else if !isAllowed || attempt > 1, let lookup = SpotifyLink.coverLookup(for: id) {
+                // Without control of Spotify, or when its script has no answer,
+                // Spotify's public page for the song has the cover too.
+                self.session.dataTask(with: lookup) { data, _, _ in
+                    if let url = data.flatMap(SpotifyLink.cover) {
+                        self.download(url, for: id, attempt: attempt)
+                    } else {
+                        self.retryArtwork(for: id, after: attempt)
+                    }
+                }.resume()
+            } else {
+                self.retryArtwork(for: id, after: attempt)
             }
-            self?.session.dataTask(with: url) { data, _, _ in
-                let image = data.flatMap(ArtworkColors.cover)
-                DispatchQueue.main.async {
-                    guard let self, self.artworkTrack == id else { return }
-                    if let image { self.onArtwork?(image, id) } else { self.retryArtwork(for: id, after: attempt) }
-                }
-            }.resume()
         }
+    }
+
+    private func download(_ url: URL, for id: String, attempt: Int) {
+        session.dataTask(with: url) { [weak self] data, _, _ in
+            let image = data.flatMap(ArtworkColors.cover)
+            DispatchQueue.main.async {
+                guard let self, self.artworkTrack == id else { return }
+                if let image { self.onArtwork?(image, id) } else { self.retryArtwork(for: id, after: attempt) }
+            }
+        }.resume()
     }
 }
 
