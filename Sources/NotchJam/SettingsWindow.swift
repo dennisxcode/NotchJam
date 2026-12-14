@@ -8,8 +8,9 @@ final class SettingsWindow {
     private var closing: NSObjectProtocol?
     var onClose: (() -> Void)?
 
-    init(preferences: Preferences, model: NotchModel, audio: AudioTap) {
-        window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences, model: model, audio: audio)))
+    init(preferences: Preferences, model: NotchModel, audio: AudioTap, diagnostics: @escaping () -> String) {
+        window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(preferences: preferences, model: model, audio: audio,
+                                                                                             diagnostics: diagnostics)))
         window.title = "NotchJam Settings"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
@@ -34,11 +35,12 @@ struct SettingsView: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
     let audio: AudioTap
+    let diagnostics: () -> String
     @State var page = Page.general
 
     var body: some View {
         TabView(selection: $page) {
-            GeneralPage(preferences: preferences, model: model)
+            GeneralPage(preferences: preferences, model: model, diagnostics: diagnostics)
                 .tabItem { Label("General", systemImage: "gearshape") }.tag(Page.general)
             NotchPage(preferences: preferences)
                 .tabItem { Label("Notch", systemImage: "macbook") }.tag(Page.notch)
@@ -55,6 +57,8 @@ struct SettingsView: View {
 private struct GeneralPage: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
+    let diagnostics: () -> String
+    @State private var copied = false
     @State private var opensAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginProblem: String?
 
@@ -111,6 +115,19 @@ private struct GeneralPage: View {
                     Spacer()
                     Button("Quit NotchJam") { NSApp.terminate(nil) }
                 }
+            }
+            Section {
+                HStack {
+                    Button(copied ? "Copied" : "Copy Diagnostics") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(diagnostics(), forType: .string)
+                        copied = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+                    }
+                    Spacer()
+                }
+            } footer: {
+                Note("If something isn't working, this copies what NotchJam saw in the last half hour, to paste into a message or an issue. It has no song names.")
             }
         }
         .onAppear { opensAtLogin = SMAppService.mainApp.status == .enabled }

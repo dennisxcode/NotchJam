@@ -1,4 +1,5 @@
 import AppKit
+import os
 import NotchJamCore
 
 struct Track: Equatable {
@@ -21,6 +22,7 @@ final class SpotifyPlayer {
     private let queue = DispatchQueue(label: "NotchJam.Spotify", qos: .userInitiated)
     private var artworkTrack: String?
     private let session = URLSession(configuration: .ephemeral)
+    static let log = Logger(subsystem: "NotchJam", category: "covers")
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     var isRunning: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty }
@@ -87,6 +89,7 @@ final class SpotifyPlayer {
     /// Spotify's script can lag behind the announcement of a new song.
     private func retryArtwork(for id: String, after attempt: Int) {
         guard attempt < 5 else {
+            Self.log.notice("Spotify cover: gave up after \(attempt) attempts")
             DispatchQueue.main.async { if self.artworkTrack == id { self.artworkTrack = nil } }
             return
         }
@@ -96,33 +99,53 @@ final class SpotifyPlayer {
     }
 
     private func loadArtwork(for id: String, attempt: Int) {
+        // Spotify's public page for the song needs no permission, so it
+        // comes first. The script is the fallback, for when that fails.
+        guard attempt == 1 || attempt.isMultiple(of: 2), let lookup = SpotifyLink.coverLookup(for: id) else {
+            return loadArtworkFromScript(for: id, attempt: attempt)
+        }
+        session.dataTask(with: lookup) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard let self else { return }
+            if let url = data.flatMap(SpotifyLink.cover) {
+                self.download(url, for: id, attempt: attempt)
+            } else {
+                Self.log.notice("Spotify cover lookup failed, attempt \(attempt): status \(status), \(error?.localizedDescription ?? "no error", privacy: .public)")
+                self.loadArtworkFromScript(for: id, attempt: attempt)
+            }
+        }.resume()
+    }
+
+    private func loadArtworkFromScript(for id: String, attempt: Int) {
         queue.async { [weak self] in
             guard let self else { return }
+            let permission = SpotifyScripting.app.permission()
+            // Asks only if it never has, and never twice for one song.
+            guard permission == noErr || (permission == errAEEventWouldRequireUserConsent && attempt == 1 && SpotifyScripting.isAllowed()) else {
+                Self.log.notice("Spotify cover: no control of Spotify (\(permission))")
+                return self.retryArtwork(for: id, after: attempt)
+            }
             // Spotify's script only describes the current track, so check that
             // it has not moved on since the announcement.
-            let isAllowed = SpotifyScripting.isAllowed()
-            if isAllowed, let address = SpotifyScripting.track("aUrl")?.stringValue,
-               SpotifyScripting.track("ID  ")?.stringValue == id, let url = SpotifyLink.secure(address) {
-                self.download(url, for: id, attempt: attempt)
-            } else if !isAllowed || attempt > 1, let lookup = SpotifyLink.coverLookup(for: id) {
-                // Without control of Spotify, or when its script has no answer,
-                // Spotify's public page for the song has the cover too.
-                self.session.dataTask(with: lookup) { data, _, _ in
-                    if let url = data.flatMap(SpotifyLink.cover) {
-                        self.download(url, for: id, attempt: attempt)
-                    } else {
-                        self.retryArtwork(for: id, after: attempt)
-                    }
-                }.resume()
-            } else {
-                self.retryArtwork(for: id, after: attempt)
+            let address = SpotifyScripting.track("aUrl")?.stringValue ?? ""
+            let current = SpotifyScripting.track("ID  ")?.stringValue
+            guard current == id, let url = SpotifyLink.secure(address) else {
+                Self.log.notice("Spotify cover: script gave \(address.isEmpty ? "no address" : "an unusable address", privacy: .public), same song \(current == id)")
+                return self.retryArtwork(for: id, after: attempt)
             }
+            self.download(url, for: id, attempt: attempt)
         }
     }
 
     private func download(_ url: URL, for id: String, attempt: Int) {
-        session.dataTask(with: url) { [weak self] data, _, _ in
+        session.dataTask(with: url) { [weak self] data, response, error in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let image = data.flatMap(ArtworkColors.cover)
+            if image == nil {
+                Self.log.notice("Spotify cover download failed from \(url.host ?? "?", privacy: .public): status \(status), \(data?.count ?? 0) bytes, \(error?.localizedDescription ?? "no error", privacy: .public)")
+            } else {
+                Self.log.notice("Spotify cover loaded from \(url.host ?? "?", privacy: .public), attempt \(attempt)")
+            }
             DispatchQueue.main.async {
                 guard let self, self.artworkTrack == id else { return }
                 if let image { self.onArtwork?(image, id) } else { self.retryArtwork(for: id, after: attempt) }

@@ -31,6 +31,9 @@ final class SystemPlayer {
     private var pending: DispatchWorkItem?
     private var soundCheck: Timer?
     private var artwork: (id: String, image: NSImage)?
+    /// For diagnostics: what macOS last said, without the song's name.
+    private(set) var lastReport = "nothing yet"
+    var isRunning: Bool { process?.isRunning == true }
 
     func start() {
         guard let resources = Bundle.main.resourceURL else { return }
@@ -105,8 +108,17 @@ final class SystemPlayer {
     }
 
     private func handle(_ report: Report) {
-        if let data = report.artwork.flatMap({ Data(base64Encoded: $0) }), let image = ArtworkColors.cover(from: data) {
-            artwork = (report.artworkID, image)
+        lastReport = "\(report.bundle.isEmpty ? "nothing" : report.bundle), playing \(report.playing != 0), cover \(report.artworkID.isEmpty ? "none" : "yes")"
+        if let encoded = report.artwork {
+            let data = Data(base64Encoded: encoded)
+            if let data, let image = ArtworkColors.cover(from: data) {
+                artwork = (report.artworkID, image)
+                SpotifyPlayer.log.notice("Cover from \(report.bundle, privacy: .public): \(data.count) bytes")
+            } else {
+                SpotifyPlayer.log.notice("Unreadable cover from \(report.bundle, privacy: .public): \(data?.count ?? 0) bytes")
+            }
+        } else if report.artworkID.isEmpty, !report.title.isEmpty, MediaApp(bundleID: report.bundle) != nil {
+            SpotifyPlayer.log.notice("No cover from \(report.bundle, privacy: .public)")
         }
         pending?.cancel()
         var app = MediaApp(bundleID: report.bundle)

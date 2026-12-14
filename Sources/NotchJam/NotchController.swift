@@ -138,7 +138,10 @@ final class NotchController {
 
     func showSettings() {
         if let welcome { welcome.show(); return }
-        if settings == nil { settings = SettingsWindow(preferences: preferences, model: model, audio: audio) }
+        if settings == nil {
+            settings = SettingsWindow(preferences: preferences, model: model, audio: audio,
+                                      diagnostics: { [weak self] in self?.diagnostics() ?? "" })
+        }
         settings?.onClose = { [weak self] in self?.settings = nil }
         settings?.show()
     }
@@ -217,7 +220,15 @@ final class NotchController {
     /// Players keep one cover each, for when the notch comes back to them.
     private func artworkArrived(_ image: NSImage, trackID: String, from player: MediaApp) {
         artwork[player] = (trackID, image)
+        if trackID != model.track?.id {
+            SpotifyPlayer.log.notice("Cover from \(player.name, privacy: .public) is for another song than the one shown (shown from \(self.follower.current?.name ?? "none", privacy: .public))")
+        }
         showArtwork()
+    }
+
+    /// A report to paste into a message, without song names.
+    func diagnostics() -> String {
+        Diagnostics.report(model: model, preferences: preferences, helper: others, following: follower.current)
     }
 
     private func checkForMusic(_ track: Track, from source: MediaApp) {

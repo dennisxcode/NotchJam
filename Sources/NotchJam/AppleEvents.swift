@@ -15,6 +15,12 @@ struct ScriptableApp {
         return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, true) == noErr
     }
 
+    /// The permission as it stands, without asking: noErr when allowed.
+    func permission() -> OSStatus {
+        guard let address = target.aeDesc else { return OSStatus(procNotFound) }
+        return AEDeterminePermissionToAutomateTarget(address, typeWildCard, typeWildCard, false)
+    }
+
     func get(_ object: NSAppleEventDescriptor) -> NSAppleEventDescriptor? {
         let event = event(AEEventClass(kAECoreSuite), AEEventID(kAEGetData))
         event.setParam(object, forKeyword: keyDirectObject)
