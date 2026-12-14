@@ -34,7 +34,7 @@ It follows Spotify, Apple Music, and music in Chrome, Safari and Edge. Brave and
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/notchless.webp" alt="On a screen without a notch, a small bar appears for Clementine by grentperez and opens under the pointer."><br><b>No notch needed</b><br>Other Macs get a small bar that only appears while something plays.</td>
-<td width="50%" valign="top"><img src="docs/demos/tap.webp" alt="The cat nods between the beats of September by Earth, Wind &amp; Fire. The pointer taps it four times in time, the hint under it counts the taps and says In step, and the cat nods on the beat."><br><b>Tap to fix the beat</b><br>Cat off the beat? Open the notch and tap the dancer 4 times in time, or hold ⌃⌥⌘ and tap T from any app. Over the dancer, the pointer turns into a baton.</td>
+<td width="50%" valign="top"><img src="docs/demos/tap.webp" alt="The cat nods between the beats of September by Earth, Wind &amp; Fire. Under it, a hint says to tap 4 times or press Control Option Command T. Over the cat the pointer turns into a baton and taps it four times in time; each tap sends out a ring, the hint counts the taps and says In step, and the cat nods on the beat."><br><b>Tap to fix the beat</b><br>Cat off the beat? Open the notch and tap the dancer 4 times in time, or hold ⌃⌥⌘ and tap T from any app. Over the dancer, the pointer turns into a baton.</td>
 </tr>
 <tr>
 <td colspan="2" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Keyboard shortcuts: ⌃⌥⌘J to show and hide, ⌃⌥⌘T to tap the beat</li><li>Open at login</li></ul></td>
@@ -62,7 +62,7 @@ NotchJam has no Dock or menu bar icon. To change settings or quit, hover over th
 | Control of Spotify | read the song and cover, and play, pause or skip |
 | Control of your browser | see which tab is playing, and whether it's music |
 
-macOS may ask again after an update. When one is out, a dot appears on the gear.
+macOS may ask again after an update. When one is out, a dot appears on the gear, and the settings can install it and reopen NotchJam for you.
 
 ## Privacy
 
@@ -71,7 +71,7 @@ There are no accounts and no analytics. Sound is analyzed in memory, then droppe
 NotchJam goes online for three things:
 
 - It downloads the current song's cover from Spotify.
-- Once a day, it asks GitHub for the newest version's number, and puts a dot on the gear when there's an update. You can turn this off in the settings.
+- Once a day, it asks GitHub for the newest version's number, and puts a dot on the gear when there's an update. Only if you click Install and Reopen does it download that release, from GitHub. You can turn the daily check off in the settings.
 - It loads the page of the YouTube video you're playing, without your cookies, to see whether YouTube lists it as music. It does say no to YouTube's tracking, which skips the cookie notice some countries get.
 
 To find that video, it reads the titles and addresses of your open tabs. Those stay on your Mac.
@@ -119,7 +119,7 @@ NOTCHJAM_IDENTITY="Apple Development" ./build.sh --run
 | `Sources/NotchJamCore` | beat tracking, and telling music from other media |
 | `Sources/NotchJam` | the app |
 | `Helper` | reads what macOS says is playing |
-| `Tools` | draws the frog and speaker |
+| `Tools` | draws the blob, frog and speaker, and the icon's layers |
 
 ## Credits and license
 
