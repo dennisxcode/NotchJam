@@ -48,6 +48,7 @@ struct NotchView: View {
     @State private var isPressing = false
     @State private var ripples: [Ripple] = []
     @State private var isSquished = false
+    @State private var showsBaton = false
 
     private var stage: NotchStage { model.stage }
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
@@ -109,6 +110,8 @@ struct NotchView: View {
                 isSquished = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { isSquished = false }
             }
+            // The notch can close under the pointer without the pointer leaving.
+            .onChange(of: canTap) { if !canTap { showBaton(.ended) } }
         }
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
@@ -326,7 +329,14 @@ struct NotchView: View {
 
     /// Where taps count, the pointer becomes a conductor's baton.
     private func showBaton(_ phase: HoverPhase) {
-        if case .active = phase { NSCursor.baton.set() } else { NSCursor.arrow.set() }
+        // Set again on every move: the app in front keeps setting its own.
+        if case .active = phase {
+            NSCursor.baton.set()
+            showsBaton = true
+        } else if showsBaton {
+            NSCursor.arrow.set()
+            showsBaton = false
+        }
     }
 
     private func addRipple(at point: CGPoint) {

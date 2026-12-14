@@ -38,3 +38,19 @@ enum Fullscreen {
         return (display?["Current Space"] as? [String: Any])?["type"] as? Int == 4
     }
 }
+
+/// Lets NotchJam change the pointer while another app is in front, which
+/// macOS otherwise ignores: NotchJam is never the active app. Not in Apple's
+/// public headers; if it goes missing, the pointer just stays an arrow.
+enum BackgroundCursor {
+    private typealias Connection = @convention(c) () -> Int32
+    private typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+    private static let library = UnsafeMutableRawPointer(bitPattern: -2)
+
+    static func allow() {
+        guard let connection = dlsym(library, "CGSMainConnectionID").map({ unsafeBitCast($0, to: Connection.self) }),
+              let set = dlsym(library, "CGSSetConnectionProperty").map({ unsafeBitCast($0, to: SetProperty.self) }) else { return }
+        let id = connection()
+        _ = set(id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }
+}
