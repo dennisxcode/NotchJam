@@ -31,7 +31,7 @@ final class SettingsWindow {
 }
 
 struct SettingsView: View {
-    enum Page { case general, notch, clip, beat }
+    enum Page { case general, notch, clip, wave, beat }
 
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
@@ -48,7 +48,9 @@ struct SettingsView: View {
                 .tabItem { Label("Notch", systemImage: "macbook") }.tag(Page.notch)
             ClipPage(preferences: preferences, clip: .shared)
                 .tabItem { Label("Dancer", systemImage: "cat") }.tag(Page.clip)
-            BeatPage(preferences: preferences, model: model, audio: audio)
+            WavePage(preferences: preferences, model: model, clip: .shared, audio: audio)
+                .tabItem { Label("Soundwave", systemImage: "waveform") }.tag(Page.wave)
+            BeatPage(preferences: preferences, model: model, clip: .shared, audio: audio)
                 .tabItem { Label("Beat", systemImage: "metronome") }.tag(Page.beat)
         }
         .formStyle(.grouped)
@@ -219,8 +221,10 @@ private struct ClipPage: View {
                 }
             }
             Section {
-                Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
-                Toggle("Dance harder when the music gets louder", isOn: $preferences.dancesHarder)
+                if clip.choice != .wave {
+                    Slider(value: $preferences.catSize, in: Preferences.catSizes) { Text("Size in the open notch") }
+                    Toggle("Dance harder when the music gets louder", isOn: $preferences.dancesHarder)
+                }
             }
             Section {
                 Toggle("Dance when unsure", isOn: $preferences.dancesWhenUnsure)
@@ -238,24 +242,95 @@ private struct ClipPage: View {
     }
 }
 
-private struct BeatPage: View {
+private struct WavePage: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var model: NotchModel
+    @ObservedObject var clip: Clip
     let audio: AudioTap
 
     var body: some View {
         Form {
             Section {
-                TimelineView(.periodic(from: .now, by: 0.5)) { _ in LabeledContent("Tempo", value: tempo) }
-                Picker("Speed", selection: $preferences.speed) {
-                    ForEach(BeatSpeed.allCases) { Text($0.label).tag($0) }
+                // On black, like the notch.
+                Soundwave(audio: audio, preferences: preferences, colors: preferences.waveColors(cover: model.colors),
+                          isPlaying: model.isPlaying, isVisible: true, isDemo: true)
+                    // As in the open notch, a little magnified.
+                    .frame(width: 76 * preferences.waveSize * 1.5, height: 40 * preferences.waveSize * 1.5)
+                    .frame(width: 240, height: 110)
+                    .background(.black, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Soundwave preview")
+                Toggle("Show the soundwave instead of a dancer", isOn: Binding(get: { clip.choice == .wave }, set: clip.useWave))
+            } footer: {
+                Note(model.isPlaying ? "The preview follows what's playing." : "Play something to see the preview follow the music.")
+            }
+            Section {
+                Slider(value: $preferences.waveSize, in: Preferences.waveSizes) { Text("Size") }
+                Picker("Style", selection: $preferences.waveStyle) {
+                    ForEach(WaveStyle.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Toggle("Nod on the offbeat", isOn: $preferences.flipsBeat)
-            } header: {
-                Text("This song")
+                Picker("Grow from", selection: $preferences.waveOrigin) {
+                    ForEach(WaveOrigin.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                // The line draws the sound itself, so it has nothing to count.
+                if preferences.waveStyle != .line {
+                    LabeledContent(preferences.waveStyle == .dots ? "Number of dots" : "Number of bars") {
+                        Stepper("\(preferences.waveBars)", value: $preferences.waveBars, in: Preferences.waveBarCounts)
+                    }
+                }
+                Picker("Movement", selection: $preferences.waveMovement) {
+                    ForEach(WaveMovement.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Section {
+                Picker("Colors", selection: $preferences.waveColoring) {
+                    ForEach(WaveColoring.allCases) { Text($0.label).tag($0) }
+                }
+                if preferences.waveColoring == .custom {
+                    ColorPicker("Color", selection: Binding(get: { Color(nsColor: preferences.waveColor) },
+                                                            set: { preferences.waveColor = NSColor($0) }), supportsOpacity: false)
+                }
+            }
+            Section {
+                Toggle("Pulse on the beat", isOn: $preferences.pulsesOnBeat)
             } footer: {
-                Note("Remembered for the next time this song plays. Still off? Tap the dancer in the open notch along with the beat, \(TapTempo.needed) times or more, or tap \(HotKey.tap.label).")
+                Note("Each beat makes the soundwave swell a little. If it's off the beat, fix it on the Beat tab.")
+            }
+        }
+    }
+}
+
+private struct BeatPage: View {
+    @ObservedObject var preferences: Preferences
+    @ObservedObject var model: NotchModel
+    @ObservedObject var clip: Clip
+    let audio: AudioTap
+
+    /// A soundwave that doesn't pulse has no beat to fix.
+    private var followsBeat: Bool { clip.choice != .wave || preferences.pulsesOnBeat }
+
+    var body: some View {
+        Form {
+            if followsBeat {
+                Section {
+                    TimelineView(.periodic(from: .now, by: 0.5)) { _ in LabeledContent("Tempo", value: tempo) }
+                    Picker("Speed", selection: $preferences.speed) {
+                        ForEach(BeatSpeed.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    Toggle("Nod on the offbeat", isOn: $preferences.flipsBeat)
+                } header: {
+                    Text("This song")
+                } footer: {
+                    Note("Remembered for the next time this song plays. Still off? Tap the dancer in the open notch along with the beat, \(TapTempo.needed) times or more, or tap \(HotKey.tap.label).")
+                }
+            } else {
+                Section {
+                    Note("The soundwave doesn't follow the beat. Turn on Pulse on the beat on the Soundwave tab to use these settings.")
+                }
             }
             Section {
                 LabeledContent("Timing") {

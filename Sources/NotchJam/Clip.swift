@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 
 /// The dancers that come with the app.
 enum BuiltInClip: String, CaseIterable, Identifiable {
-    case cat, raccoon, blob, frog, speaker
+    /// No clip: the soundwave itself takes the dancer's place.
+    case cat, raccoon, blob, frog, speaker, wave
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -14,12 +15,13 @@ enum BuiltInClip: String, CaseIterable, Identifiable {
         case .blob: "Bouncy blob"
         case .frog: "Hopping frog"
         case .speaker: "Thumping speaker"
+        case .wave: "Soundwave"
         }
     }
     var folder: String { rawValue.capitalized }
-    var aspectRatio: Double { self == .cat ? 400.0 / 306.0 : 1 }
+    var aspectRatio: Double { self == .cat ? 400.0 / 306.0 : (self == .wave ? 1.6 : 1) }
     /// Frames on disk. The cat has only half, as it plays forward and back.
-    var frameCount: Int { self == .cat ? 163 : (self == .raccoon ? 130 : 48) }
+    var frameCount: Int { self == .cat ? 163 : (self == .raccoon ? 130 : (self == .wave ? 0 : 48)) }
     /// For clips that move evenly: the beats in one loop, and the frame that
     /// the first of them falls on. The cat has its own table.
     var beats: Double { self == .raccoon ? 13 : 2 }
@@ -52,6 +54,8 @@ final class Clip: ObservableObject {
 
     /// The cat leans out from the edge. Other clips sit in a frame.
     var isCat: Bool { builtIn == .cat }
+    /// The soundwave dances instead of a clip.
+    var isWave: Bool { builtIn == .wave }
 
     static let types: [UTType] = [.gif, .mpeg4Movie, .quickTimeMovie]
     static let longest = 10.0
@@ -147,6 +151,19 @@ final class Clip: ObservableObject {
         show()
     }
 
+    /// Switches the soundwave in for every app, or back to the dancer
+    /// that was there before it.
+    func useWave(_ on: Bool) {
+        if on {
+            guard choice != .wave else { return }
+            store.set(choice?.rawValue ?? "own", forKey: "clipBeforeWave")
+            use(.wave)
+        } else {
+            let before = store.string(forKey: "clipBeforeWave")
+            use(before == "own" && name != nil ? nil : BuiltInClip(rawValue: before ?? "").flatMap { $0 == .wave ? nil : $0 } ?? .cat)
+        }
+    }
+
     /// A dancer for one app: a built-in dancer's name, "own", or nil for
     /// the one every app gets.
     func use(_ dancer: String?, for app: String) {
@@ -183,7 +200,8 @@ final class Clip: ObservableObject {
 
     private func load() {
         isWanted = true
-        guard frames.isEmpty || loadedHeight < wantedHeight, !isLoading else { return }
+        // The soundwave draws itself.
+        guard builtIn != .wave, frames.isEmpty || loadedHeight < wantedHeight, !isLoading else { return }
         isLoading = true
         let started = generation, builtIn = builtIn, file = customFile, height = wantedHeight
         Task.detached(priority: .userInitiated) {

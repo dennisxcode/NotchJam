@@ -4,7 +4,8 @@ import Foundation
 /// Turns mono audio into soundwave levels and beats. Samples are only held
 /// long enough to analyze them. Not thread safe: use from one queue.
 public final class AudioAnalyzer {
-    public static let levelCount = 6
+    /// The most bars a soundwave can have. Fewer share the bands out.
+    public static let levelCount = 12
 
     public let tracker: BeatTracker
     /// Loudness per band, 0 to 1, low to high.
@@ -59,8 +60,27 @@ public final class AudioAnalyzer {
         // Tuned with BeatCheck. Basslines are often syncopated, while snares
         // and hats tend to sit squarely on the grid.
         onsetWeights = edges.dropLast().map { $0 < 160 ? 0.5 : ($0 < 2_500 ? 1 : 1.4) }
-        levelBands = ranges([40, 120, 300, 800, 2_000, 5_000, 12_000])
+        // Roughly even steps in pitch, wide enough at the bottom that no two
+        // bands land on the same bin.
+        levelBands = ranges([40, 90, 150, 250, 400, 630, 1_000, 1_600, 2_500, 4_000, 6_300, 9_000, 13_000])
         previous = [Float](repeating: 0, count: 20)
+    }
+
+    /// Shares the bands out between `count` bars, each the average of the
+    /// bands it covers, so that the wave keeps the same shape with any count.
+    public static func bars(_ levels: [Float], count: Int) -> [Float] {
+        guard count > 0, !levels.isEmpty else { return [] }
+        let share = Double(levels.count) / Double(count)
+        return (0..<count).map { bar in
+            let start = Double(bar) * share, end = start + share
+            var sum = 0.0
+            var band = Int(start)
+            while band < levels.count, Double(band) < end - 1e-9 {
+                sum += Double(levels[band]) * (min(end, Double(band + 1)) - max(start, Double(band)))
+                band += 1
+            }
+            return Float(sum / share)
+        }
     }
 
     /// Starts listening for a new beat, for example when the song changes.

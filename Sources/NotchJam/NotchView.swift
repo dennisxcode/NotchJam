@@ -53,6 +53,7 @@ struct NotchView: View {
     private var stage: NotchStage { model.stage }
     private var size: CGSize { model.size(for: stage, preferences: preferences) }
     private var catSize: CGSize {
+        if clip.isWave { return waveSize(isDancer: true) }
         let height = stage == .open ? model.catHeight(preferences) : model.notch.height
         guard !clip.isCat else { return CGSize(width: height * clip.aspectRatio, height: height) }
         // Other clips keep clear of the edges, and may have any shape.
@@ -65,8 +66,8 @@ struct NotchView: View {
     /// right edge, or behind the camera when there is one.
     private var isMirrored: Bool { clip.isCat && (stage == .open || !model.notch.isReal) }
     /// Until the beat is found the soundwave stands in, so that the cat is
-    /// never seen frozen while music plays.
-    private var catIsOut: Bool { (stage == .open && (model.showsCat || (!model.isPlaying && (model.isMusic || model.track == nil)))) || (stage == .slim && model.showsCat) }
+    /// never seen frozen while music plays. A soundwave dancer needs no beat.
+    private var catIsOut: Bool { clip.isWave ? stage != .hidden : ((stage == .open && (model.showsCat || (!model.isPlaying && (model.isMusic || model.track == nil)))) || (stage == .slim && model.showsCat)) }
     private var waveIsOut: Bool { stage != .hidden && !catIsOut }
     private var isCatOnly: Bool { stage == .open && preferences.contents == .cat }
     private var isSideways: Bool { stage == .announcing && preferences.announcement == .sideways }
@@ -93,8 +94,8 @@ struct NotchView: View {
                     .position(artworkCenter(middle))
                 titles.position(x: middle - size.width / 2 + titleInset + titleWidth / 2, y: bodyCenter)
                 sidewaysTitles(middle)
-                Soundwave(audio: audio, colors: model.colors, isPlaying: model.isPlaying, isVisible: waveIsOut)
-                    .frame(width: isDetailed ? 30 : 22, height: isDetailed ? 24 : 16)
+                Soundwave(audio: audio, preferences: preferences, colors: waveColors, isPlaying: model.isPlaying, isVisible: waveIsOut)
+                    .frame(width: waveSize(isDancer: false).width, height: waveSize(isDancer: false).height)
                     .opacity(waveIsOut ? 1 : 0)
                     .position(waveCenter(middle))
                 cat.position(catCenter(middle))
@@ -115,6 +116,7 @@ struct NotchView: View {
         }
         .animation(motion, value: stage)
         .animation(motion, value: preferences.catSize)
+        .animation(motion, value: preferences.waveSize)
         .animation(motion, value: preferences.contents)
         .animation(motion, value: clip.aspectRatio)
         .animation(reduceMotion ? .smooth(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15), value: model.showsCat)
@@ -142,6 +144,15 @@ struct NotchView: View {
         case .slim, .announcing: max(model.notch.height - 13, model.notch.height * 0.7)
         case .hidden: 14
         }
+    }
+
+    /// The soundwave at the size the settings ask for. In the slim notch it
+    /// keeps clear of the camera and the edges.
+    private func waveSize(isDancer: Bool) -> CGSize {
+        let scale = preferences.waveSize
+        if isDancer, stage == .open { return CGSize(width: (isCatOnly ? 140 : 76) * scale, height: model.catHeight(preferences)) }
+        if isDetailed { return CGSize(width: 30 * scale, height: 24 * scale) }
+        return CGSize(width: min(22 * scale, NotchModel.wing - 8), height: min(16 * scale, model.notch.height - 6))
     }
 
     private func artworkCenter(_ middle: CGFloat) -> CGPoint {
@@ -263,8 +274,16 @@ struct NotchView: View {
         .animation(isSideways ? .easeOut(duration: 0.2).delay(0.12) : .easeOut(duration: 0.08), value: isSideways)
     }
 
+    private var waveColors: [NSColor] { preferences.waveColors(cover: model.colors) }
+
     private var cat: some View {
-        Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut, fadesBottom: stage == .open)
+        Group {
+            if clip.isWave {
+                Soundwave(audio: audio, preferences: preferences, colors: waveColors, isPlaying: model.isPlaying, isVisible: catIsOut)
+            } else {
+                Cat(audio: audio, preferences: preferences, isPlaying: model.isPlaying, isVisible: catIsOut, fadesBottom: stage == .open)
+            }
+        }
             .frame(width: catSize.width, height: catSize.height)
             .scaleEffect(x: isMirrored ? -1 : 1)
             // Gives a little on every tap.
@@ -275,10 +294,13 @@ struct NotchView: View {
             // so that the taps land where the user meant them.
             .overlay { Color.clear.contentShape(Rectangle()).gesture(tapGesture).onContinuousHover(perform: showBaton) }
             .allowsHitTesting(canTap)
-            .accessibilityLabel(clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
+            .accessibilityLabel(clip.isWave ? "Soundwave" : clip.builtIn.map { "Dancing " + $0.rawValue } ?? "Dancing clip")
     }
 
-    private var canTap: Bool { stage == .open && catIsOut && model.isPlaying && model.isMusic && !model.cannotHear }
+    /// A soundwave only follows the beat when it pulses.
+    private var canTap: Bool {
+        stage == .open && catIsOut && model.isPlaying && model.isMusic && !model.cannotHear && (!clip.isWave || preferences.pulsesOnBeat)
+    }
 
     private var tapGesture: some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named("notch"))

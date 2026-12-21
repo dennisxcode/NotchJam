@@ -11,7 +11,7 @@ NotchJam listens to the sound itself, so it isn't tied to one player.
 ## What it does
 
 - **New song:** the notch widens to show the cover, title and artist.
-- **While it plays:** the cover sits on the left and a soundwave in the cover's colors on the right. Once the beat is found, the cat takes the soundwave's place.
+- **While it plays:** the cover sits on the left and a soundwave in the cover's colors on the right. Once the beat is found, the cat takes the soundwave's place, unless you'd rather keep the soundwave.
 - **Hover:** the notch opens, with playback controls and a gear for the settings.
 - **Music stops:** everything slides away.
 
@@ -22,7 +22,7 @@ It follows Spotify, Apple Music, and music in Chrome, Safari and Edge. Brave and
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/controls.webp" alt="butterflies. by Brent Faiyaz is paused, resumed and skipped to Best Part by Daniel Caesar from the open notch."><br><b>Playback controls</b><br>Hover to pause or skip. Click the cover to go to the player.</td>
-<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A spinning raccoon dances to Take On Me, then an orange blob takes over."><br><b>Pick a dancer</b><br>The cat, a spinning raccoon, a bouncy blob, a hopping frog, a thumping speaker, or your own GIF, MP4 or MOV. Each app can have its own.</td>
+<td width="50%" valign="top"><img src="docs/demos/clip.webp" alt="A spinning raccoon dances to Take On Me, then an orange blob takes over."><br><b>Pick a dancer</b><br>The cat, a spinning raccoon, a bouncy blob, a hopping frog, a thumping speaker, your own GIF, MP4 or MOV, or no dancer, just the soundwave. Each app can have its own.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/demos/speed.webp" alt="The cat nods to Bad Habit at half, normal and double speed."><br><b>Half or double speed</b><br>For songs that feel slower or faster than they are. Remembered for each song.</td>
@@ -37,7 +37,7 @@ It follows Spotify, Apple Music, and music in Chrome, Safari and Edge. Brave and
 <td width="50%" valign="top"><img src="docs/demos/tap.webp" alt="The cat nods between the beats of September by Earth, Wind &amp; Fire. Under it, a hint says to tap 4 times or press Control Option Command T. Over the cat the pointer turns into a baton and taps it four times in time; each tap sends out a ring, the hint counts the taps and says In step, and the cat nods on the beat."><br><b>Tap to fix the beat</b><br>Cat off the beat? Open the notch and tap the dancer 4 times in time, or hold ⌃⌥⌘ and tap T from any app. Over the dancer, the pointer turns into a baton.</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Keyboard shortcuts: ⌃⌥⌘J to show and hide, ⌃⌥⌘T to tap the beat</li><li>Open at login</li></ul></td>
+<td colspan="2" valign="top"><b>Also in the settings</b><ul><li>The size of the dancer</li><li>The soundwave: bars, bouncing dots, or a line that draws the sound itself like an oscilloscope; growing from the middle or the bottom; its size, color, number of bars and how it moves; and a pulse on every beat</li><li>Dance harder when the music gets louder</li><li>Which apps to listen to</li><li>Which display to appear on</li><li>Timing for each set of headphones or speakers</li><li>Stay open while music plays</li><li>Hide in fullscreen</li><li>Keyboard shortcuts: ⌃⌥⌘J to show and hide, ⌃⌥⌘T to tap the beat</li><li>Open at login</li></ul></td>
 </tr>
 </table>
 

@@ -24,6 +24,8 @@ final class AudioTap {
     /// for itself forever.
     private let teardown = DispatchQueue(label: "NotchJam.Audio.Teardown", qos: .userInitiated)
     private let shared = OSAllocatedUnfairLock(initialState: AudioSnapshot())
+    /// Half a second of sound or so, for drawing the wave itself.
+    private let recent = OSAllocatedUnfairLock(initialState: SampleRing(capacity: 32_768))
     private let log = Logger(subsystem: "NotchJam", category: "audio")
 
     // Only touched on `queue`.
@@ -43,6 +45,12 @@ final class AudioTap {
     private var listeners: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
 
     var snapshot: AudioSnapshot { shared.withLock { $0 } }
+
+    /// The sound heard up to `time`, oldest first, into `output`.
+    /// - Returns: false while there is not yet enough.
+    func waveform(endingAt time: Double, count: Int, into output: inout [Float]) -> Bool {
+        recent.withLock { $0.copy(endingAt: time, count: count, into: &output) }
+    }
 
     static func now() -> Double { Double(AudioConvertHostTimeToNanos(AudioGetCurrentHostTime())) / 1e9 }
 
@@ -221,7 +229,9 @@ final class AudioTap {
             ? Double(AudioConvertHostTimeToNanos(time.pointee.mHostTime)) / 1e9 : Self.now()
 
         if channels == 1 {
-            analyzer.process(UnsafeBufferPointer(start: samples, count: frames), time: start + latency)
+            let buffer = UnsafeBufferPointer(start: samples, count: frames)
+            analyzer.process(buffer, time: start + latency)
+            recent.withLock { $0.append(buffer, time: start + latency, sampleRate: analyzer.sampleRate) }
         } else {
             mono.removeAll(keepingCapacity: true)
             for frame in 0..<frames {
@@ -229,7 +239,10 @@ final class AudioTap {
                 for channel in 0..<channels { sum += samples[frame * channels + channel] }
                 mono.append(sum / Float(channels))
             }
-            mono.withUnsafeBufferPointer { analyzer.process($0, time: start + latency) }
+            mono.withUnsafeBufferPointer { buffer in
+                analyzer.process(buffer, time: start + latency)
+                recent.withLock { $0.append(buffer, time: start + latency, sampleRate: analyzer.sampleRate) }
+            }
         }
 
         // Between songs, carry on with the last tempo until the next is found.

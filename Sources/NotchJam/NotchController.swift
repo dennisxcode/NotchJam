@@ -345,7 +345,7 @@ final class NotchController {
     /// where the beats fall.
     private func tapped(onKeyboard: Bool = false) {
         let time = AudioTap.now() - preferences.timingOffset / 1000
-        guard model.isPlaying, model.isMusic, isPresent, canBeSeen else { return }
+        guard model.isPlaying, model.isMusic, isPresent, canBeSeen, !Clip.shared.isWave || preferences.pulsesOnBeat else { return }
         let clock = tapTempo.tap(at: time)
         model.lastTapWasKeyboard = onKeyboard
         model.taps += 1

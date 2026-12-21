@@ -88,7 +88,8 @@ final class NotchModel: ObservableObject {
 
     /// Height of the cat in the open notch. Alone, it gets more room.
     func catHeight(_ preferences: Preferences) -> CGFloat {
-        preferences.contents == .cat ? min(preferences.catSize * 1.5, 160) : preferences.catSize
+        if Clip.shared.isWave { return (preferences.contents == .cat ? 72 : 40) * preferences.waveSize }
+        return preferences.contents == .cat ? min(preferences.catSize * 1.5, 160) : preferences.catSize
     }
 
     /// Size of the black shape.
@@ -103,7 +104,7 @@ final class NotchModel: ObservableObject {
         case .open where preferences.contents == .cat:
             CGSize(width: max(notch.width + Self.wing * 2, 240), height: notch.height + catHeight(preferences) + 4 + Self.hintHeight)
         case .open: CGSize(width: max(Self.openWidth, notch.width + Self.wing * 2),
-                           height: notch.height + max(Self.smallestOpenBody, preferences.catSize + 4) + Self.hintHeight)
+                           height: notch.height + max(Self.smallestOpenBody, catHeight(preferences) + 4) + Self.hintHeight)
         }
     }
 }
